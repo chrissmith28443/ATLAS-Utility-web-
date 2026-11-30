@@ -37,7 +37,7 @@ const PM_SLIDE_KEY = "atlas.pmdash.slide";
 const PM_PPTX_SRC = ["js/vendor/pptxgen.min.js", "https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.min.js"];
 const PM_PPTX_SRI = "sha384-MKtHyQQnXtUFOKSavqQmtt5Qvk6cGeMJekOw28rk1RHMaEeFU5t0sG2KxvlG4Zue";   // same hash for the local and CDN copy
 
-const PM_TOOLS = ["proc", "prop", "pls"];
+const PM_TOOLS = ["proc", "prop", "pls", "mgmt"];   // mgmt = Management (mgmt.js): weekly slide + Over $200K report
 const PM_PLS_SOON_DAYS = 14;       // slide: "Trips starting ≤ 14 days" list
 
 /* View settings — which tiles (t:), panels (p:) and table columns (c:) show on each tab.
@@ -552,6 +552,13 @@ const PM_PLS_JSON_COLS = [   // [JSON field, PLS UDQ export column]
   ["CTProjectManagerName", "CT Project Manager Name"], ["TTIPOCName", "TTI POC Name"], ["TTIAlternatePOCName", "TTI Alternate POC Name"],
   ["DateSubmitted", "Date Submitted"], ["TypeOfTravel", "Type Of Travel"], ["ContractCLINId", "Contract CLIN"],
   ["PurposeOrRequestSummary", "Purpose of Travel/Request Summary"], ["GeneralComments", "General Comments"],
+  ["FundingCountry", "Funding Country"], ["ChargeCode", "Charge Code"],   // Over $200K report (mgmt.js)
+];
+/* Vendor-line columns (2.9.47, for the Over $200K report): [JSON field, export column]. Checked against the 7 Nov PLS JSON sample. */
+const PM_PLS_JSON_LINE = [
+  ["lineItemNumber", "Line Item Id"], ["vendorName", "Vendor Name"], ["paymentTermsText", "Payment Terms"], ["rateTypeText", "Rate Type"],
+  ["quantity", "Quantity"], ["unitOfMeasureText", "UoM"], ["vendorRate", "Vendor Rate"], ["currencyText", "Currency"],
+  ["vendorRateInUSD", "Unburdened Rate(USD)"], ["lineItemTotal", "Line Item Total"], ["lineItemTotalInUSD", "Line Item Total (USD)"],
 ];
 const PM_PLS_JSON_SVCS = [   // [JSON list, export section title] — vendor services (one row per line item)
   ["LodgingList", "Lodging List"], ["GroundTransportationList", "Ground Transportation List"], ["TicketsList", "TTI-procured Ticket"],
@@ -570,7 +577,7 @@ function pmPlsJsonToGrid(recs) {
     sec("Participants List", ["Name", "Affiliation", "Number of Participants"],
       (r.ParticipantsList || []).map((p) => [s(p.name) || "—", s(p.affiliation), s(p.noOfParticipants)]));
     for (const [k, title] of PM_PLS_JSON_SVCS)
-      sec(title, ["Line Item Id", "Vendor Name"], (r[k] || []).map((x) => [s(x.lineItemNumber) || "—", s(x.vendorName)]));
+      sec(title, PM_PLS_JSON_LINE.map((c) => c[1]), (r[k] || []).map((x) => PM_PLS_JSON_LINE.map(([f], i) => (i === 0 ? s(x[f]) || "—" : s(x[f])))));
     sec("Linked Request List", ["Request Type", "Request Number", "Linkage Type", "Linkage Comment", "Status"],
       (r.LinkedRequests || []).map((l) => [s(l.mappedRequestCategory), s(l.mappedRequestNumber), s(l.linkTypeText), s(l.comments), s(l.statusName)]));
     const logs = (r.WorkflowLogs || []).slice().sort((a, b) => String(b.createdDate || "").localeCompare(String(a.createdDate || "")));   // newest first, like the export
@@ -995,8 +1002,7 @@ function pmRenderPls(container) {
     <button type="button" data-v="closed" class="${!isActive ? "on" : ""}" role="tab" aria-selected="${!isActive}">Closed PLS (${D.plsSlot.partial ? "…" : closed.length})</button></div>
     <div class="pmx-tools">${pmSrcChip("PLS", D.plsSlot)}
       ${pmRefreshBtn("Refresh — pull the PLS UDQ from ATLAS again")}
-      ${PM_VIEW_BTN("pls")}
-      <button class="copx-btn ${PmUi.slide ? "blue" : "green"}" type="button" id="pmSlideBtn">${PmUi.slide ? "Close weekly slide" : "Weekly slide"}</button></div>
+      ${PM_VIEW_BTN("pls")}</div>
   </div>`);
   tabs.querySelectorAll("button[data-v]").forEach((b) => b.addEventListener("click", () => { ui.view = b.dataset.v; ui.quick = ""; ui.open = new Set(); pmRerender(); }));
   tabs.querySelector("#pmRefresh").addEventListener("click", () => {
@@ -1004,7 +1010,6 @@ function pmRenderPls(container) {
     pmAutoPull(true);
   });
   pmWireViewBtn(tabs, "pls");
-  tabs.querySelector("#pmSlideBtn").addEventListener("click", () => { PmUi.slide = !PmUi.slide; pmRerender(); });
   root.appendChild(tabs);
   root.appendChild(el(`<div class="pmx-status quiet ${PmPls.err ? "err" : ""}" id="pmPlsStatus" style="margin-top:-8px">${esc(PmPls.status || "")}</div>`));
   if (PmUi.viewEdit === "pls") root.appendChild(pmViewPanel("pls", isActive));
@@ -1018,7 +1023,6 @@ function pmRenderPls(container) {
     </section>`));
     return;
   }
-  if (PmUi.slide) root.appendChild(pmSlideCard(D));
 
   const base = isActive ? active.filter((r) => ui.drafts || r.lane !== "draft") : pmClosedWindow(closed, ui.period);
   const preCf = pmFilter(base, ui, "pls");
@@ -1205,20 +1209,16 @@ function pmRender(container, kind) {
     <button type="button" data-v="closed" class="${!isActive ? "on" : ""}" role="tab" aria-selected="${!isActive}">Closed ${noun}s (${closed.length})</button></div>
     <div class="pmx-tools">${pmSrcChip(isPr ? "PR" : "PMCT", slot)}
       ${pmRefreshBtn("Refresh — pull the PR and PMCT UDQs from ATLAS again")}
-      ${PM_VIEW_BTN(kind)}
-      <button class="copx-btn ${PmUi.slide ? "blue" : "green"}" type="button" id="pmSlideBtn">${PmUi.slide ? "Close weekly slide" : "Weekly slide"}</button></div>
+      ${PM_VIEW_BTN(kind)}</div>
   </div>`);
   tabs.querySelectorAll("button[data-v]").forEach((b) => b.addEventListener("click", () => {
     ui.view = b.dataset.v; ui.quick = ""; ui.open = new Set(); pmRerender();
   }));
   tabs.querySelector("#pmRefresh").addEventListener("click", () => pmAutoPull(true));
   pmWireViewBtn(tabs, kind);
-  tabs.querySelector("#pmSlideBtn").addEventListener("click", () => { PmUi.slide = !PmUi.slide; pmRerender(); });
   root.appendChild(tabs);
   root.appendChild(el(`<div class="pmx-status quiet ${XTree.statusErr ? "err" : ""}" id="xtStatus" style="margin-top:-8px">${esc(XTree.status || "")}</div>`));
   if (PmUi.viewEdit === kind) root.appendChild(pmViewPanel(kind, isActive));
-
-  if (PmUi.slide) root.appendChild(pmSlideCard(D));
 
   const base = isActive ? active.filter((r) => ui.drafts || r.lane !== "draft") : pmClosedWindow(closed, ui.period);
   const preCf = pmFilter(base, ui, kind);

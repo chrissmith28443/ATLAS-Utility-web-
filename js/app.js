@@ -33,6 +33,7 @@ const TOOLS = [
   { id: "proc",     group: "COP", hub: true,     label: "Procurement",         needs: "none",     ready: true  },
   { id: "prop",     group: "COP", hub: true,     label: "Property (TOP)",      needs: "none",     ready: true  },
   { id: "pls",      group: "COP", hub: true,     label: "PLS",                 needs: "none",     ready: true  },
+  { id: "mgmt",     group: "COP", hub: true,     label: "Management",          needs: "none",     ready: true  },
   { id: "metrics",  group: "COP", hub: true,     label: "Metrics",             needs: "metrics",  ready: true  },
   // hubUnder: shown as a sub-tab under that hub tab, not in the main tab bar.
   // Sub-tabs can nest one more level (WMTR's own row); hubSelf = the label of
@@ -144,9 +145,10 @@ async function appMaybeDashboardUdq(file) {
     // Cheap first look — the header row alone says which UDQ this is.
     const wb = XLSX.read(buf, { type: "array", sheetRows: 1 });
     const head = udqMoveRequestIdLast(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: null }));
-    svc = typeof pmIsPlsGrid === "function" && pmIsPlsGrid(head) ? "PLS" : xtClassifyService(head);
+    svc = typeof pmIsPlsGrid === "function" && pmIsPlsGrid(head) ? "PLS"
+      : typeof mgIsApGrid === "function" && mgIsApGrid(head) ? "AP" : xtClassifyService(head);   // A/P export → Management
     if (!svc || svc === "SRF") return false;
-    if (svc !== "PLS") {
+    if (svc !== "PLS" && svc !== "AP") {
       const grid = workbookToGrid(buf);
       let n = 0;
       for (let r = 2; r <= gridMaxRow(grid) && n < 2; r++) if (/^WMTR-/i.test(norm(gridCell(grid, r, 1)))) n++;
@@ -1029,6 +1031,7 @@ function renderWorkspace() {
   else if (AppState.activeTool === "proc") renderProcWorkspace(ws);
   else if (AppState.activeTool === "prop") renderPropWorkspace(ws);
   else if (AppState.activeTool === "pls") renderPlsWorkspace(ws);
+  else if (AppState.activeTool === "mgmt") renderMgmtWorkspace(ws);
   else if (AppState.activeTool === "reqatt") renderReqattWorkspace(ws);
   else if (AppState.activeTool === "audit") renderRecordAuditWorkspace(ws);
   else if (AppState.activeTool === "ecm") renderEcmWorkspace(ws);

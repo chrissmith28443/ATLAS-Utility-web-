@@ -13,6 +13,17 @@
 
 const ATLAS_CHANGELOG = [
   {
+    version: "2.9.47",
+    title: "New Management tab: Over $200K report and the weekly slide",
+    notes: [
+      "Dashboard: a new Management tab. The Weekly slide button moved here from the Procurement, Property and PLS tabs.",
+      "Over $200K report: one row per vendor line over $200,000 on a PR, SRF or PLS, built from the UDQs. The Excel file has two tabs: Active, and Closed out (Completed, Ready To Invoice, Invoiced, or Cancelled with charges).",
+      "Paid to Date comes from the A/P export. Until A/P is a UDQ, drop the AccountPayable export on the Management tab (or in the Dashboard drop box). Only receipts marked Paid count. Request numbers match even when the A/P export has stray spaces or tabs in them.",
+      "Payments in another currency are converted with the exchange rate on the vendor's ATLAS line.",
+      "Vendor names check: lists every paid receipt whose A/P vendor name isn't spelled the same as the vendor on the request in ATLAS (e.g. \"VLG\" vs \"Veterans Logistics Group (VLG)\"), so it can be fixed in ATLAS. Close matches still count toward Paid to Date.",
+    ],
+  },
+  {
     version: "2.9.46",
     title: "Shipments sort by WMTR number and stay put",
     notes: [

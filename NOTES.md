@@ -1118,4 +1118,32 @@ Arrived Warehouse or the warehouse actual date is filled.
 - mxtRing now draws a half-ring gauge (112x66 SVG arc, score + "n of N" in the bowl); user picked it over full rings.
 - mxsTiles: a group with a title gets .mxt-g.boxed (.wmtr blue / .pls teal tint) and mxtHead: family pill
   (WMTR / PLS), bold service name, "x of y on target". Used on Summary and PMR. Overview cards (.mxo-svc) carry the
-  same pill and a coloured top edge. Scorecard tabs pass t:"" so they stay unboxed.
+  same pill and a coloured top edge. Scorecard tabs pass t:"" so they stay unboxed.## v2.9.47 (2026-11-30) — Management tab: Over $200K report, weekly slide moved
+- New top-level Dashboard tab "mgmt" (Management), after PLS. js/tools/mgmt.js (renderMgmtWorkspace). "mgmt" is in
+  PM_TOOLS (so pmRerender / pmShowsPm / pmAutoPull treat it like Procurement) and COP_HUB_TOOLS; COP_HUB_UDQ.mgmt = "A/P",
+  copHubHas("mgmt") always true. Weekly slide button REMOVED from Procurement / Property / PLS (user: only on Management);
+  Management shows it via PmUi.slide + pmSlideCard (Close button injected).
+- Over $200K report (user's source: Downloads\Over 200K Report_2026.11.30.xlsx): one row per vendor cost line with burdened
+  total > $200,000. PR / SRF Cost List "Total in USD" + "Total in USD (Other Cost)" (Fisher 10374 = 320,093.36 + 19,205.60);
+  PLS service lists "Line Item Total (USD)". Sources: XTree.slots.PR, SRF = Metrics UDQ (AppState.grid) else XTree.slots.SRF,
+  PmPls.slot. Columns = user's report (16) + Notes; Remaining Balance is an Excel formula. Sheet 1 "Active" = any status but
+  Draft / Completed / RTI / Invoiced / Cancelled; sheet 2 "Closed out" = Completed / RTI / Invoiced / Cancelled with charges
+  (plain Cancelled excluded — my call, not confirmed). Payment Terms "None" -> blank. Checked against the user's 30 Nov report:
+  all 13 rows identical (their PLS-20374 Date Submitted 5/24/2026 was wrong in their file; ATLAS says 11/3/2026).
+- Paid to Date = A/P export (AccountPayable-….xlsx: Request Number, Receipt Amount, Currency, Vendor, Payment Notification
+  Status, Pay Date…) — no UDQ yet, so dropped by hand: Management card drop zone (works inside ATLAS) or the Dashboard drop
+  box / main drop zone (mgIsApGrid). Session only (MgAp), not saved. Only "Paid" rows. Request match key = family + 5-digit
+  number after removing every space / tab (A/P has " PLS-…", "\tPLS-…", "…20084\t").
+- Vendor match inside a request (mgVendScore): shared non-generic words or initials ("VLG" = "Veterans Logistics Group (VLG)",
+  "ACGL" = APL CEVA Government Logistics, "QuickSet Defense Technologies" = "MOOG Quickset"). Only vendor on the request ->
+  counted but flagged. A vendor with several lines: its payments go on its biggest line (note says so).
+- Currency (user, 2026-11-30): convert at the ATLAS line's rate = Unburdened Rate(USD) / Vendor Rate (PLS-26-1-O-ZZ-20251
+  CRRYA: ₱1,000,100 x 227/13700 = $16,571.00). No rate on the line -> not counted, flagged.
+- Vendor names check (user wants A/P vs ATLAS name differences flagged to fix in ATLAS): Management card, list + Excel.
+  Ignores capitals / punctuation / accents / & vs and. 30 Nov data: 356 name rows (409 payments), mostly PLS + SGL/Sovana.
+- PLS ATLAS pull: pmPlsJsonToGrid now writes Funding Country, Charge Code and the vendor-line fields (PM_PLS_JSON_LINE:
+  paymentTermsText, rateTypeText, quantity, unitOfMeasureText, vendorRate, currencyText, vendorRateInUSD, lineItemTotal,
+  lineItemTotalInUSD) — checked against the 7 Nov PLS JSON sample: same lines as the export.
+- OPEN: PR JSON sample (7 Oct, PR JSON d7636e76…json) has NO CostList, so inside ATLAS the PR rows depend on the PR UDQ now
+  returning "CostList" (same key as SRF; atlasRecordsToGrid writes it). Needs a fresh PR JSON sample to confirm.
+  When A/P becomes a UDQ, pull it like PLS and drop the manual step.

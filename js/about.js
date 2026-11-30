@@ -13,6 +13,13 @@
 
 const ATLAS_CHANGELOG = [
   {
+    version: "2.9.44",
+    title: "Cancelled requests aren't flagged in the Closed audit",
+    notes: [
+      "Closed audit: a cancelled request (any cancelled status) no longer shows misses or needs-attention items. Its checks are still listed for reference, marked \"Cancelled, not scored\", and it reads Clear.",
+    ],
+  },
+  {
     version: "2.9.43",
     title: "Metric gauges, clearer service sections",
     notes: [

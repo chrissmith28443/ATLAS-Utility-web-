@@ -1046,8 +1046,10 @@ function copEvaluate(rec, ctx) {
   if (relieved) for (const c of checks) {
     if (c.state === "fail" || c.state === "warn" || c.state === "due") { c.detail = "Historical, not scored — " + c.detail; c.state = "na"; }
   }
+  // Cancelled requests are never flagged in the audit: their hits show for reference only.
   if (li.cancelled) for (const c of checks) {
     if (c.state === "open" || c.state === "later") { c.detail = "Cancelled before this step — " + c.detail; c.state = "na"; }
+    else if (c.state === "fail" || c.state === "warn" || c.state === "due") { c.detail = "Cancelled, not scored — " + c.detail; c.state = "na"; }
   }
   const counts = { red: 0, amber: 0, ack: 0 };
   for (const c of checks) {

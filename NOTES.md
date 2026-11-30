@@ -1147,3 +1147,23 @@ Arrived Warehouse or the warehouse actual date is filled.
 - OPEN: PR JSON sample (7 Oct, PR JSON d7636e76…json) has NO CostList, so inside ATLAS the PR rows depend on the PR UDQ now
   returning "CostList" (same key as SRF; atlasRecordsToGrid writes it). Needs a fresh PR JSON sample to confirm.
   When A/P becomes a UDQ, pull it like PLS and drop the manual step.
+## v2.9.48 (2026-11-30) — one drop box for UDQs + A/P
+- User: one shared drop zone, UDQs and the A/P export dropped together. The Management card's own A/P drop zone and
+  mgApIngest are gone; the A/P export goes through copHubIngest (mgApTake) like any UDQ. copHubDropShown() now also shows
+  the box on the Management tab when connected to ATLAS / dashDrop off (A/P has no UDQ yet). Drop-box chip + COP_HUB_UDQ
+  label "Metrics" -> "SRF" (user).
+## v2.9.49 (2026-11-30) — Over $200K report format, PLS payment terms, A/P UDQ box
+- PLS Payment Terms (user): when blank, use Vendor Cancellation Terms (its "Payment terms:" part if it has one, else the
+  whole text) — non-standard terms get typed there because Payment Terms is a limited drop-down. Cell highlighted yellow +
+  Notes "Payment Terms is blank in ATLAS — taken from Vendor Cancellation Terms. Check it". 30 Nov data: only PLS-20374
+  Kempinski hits (text identical to the user's report). Only 1,095 of 3,620 PLS vendor lines have Payment Terms filled.
+- Report format = user's hand-built report: written with JSZip (mgXlsxB64), not SheetJS (no styles). Office 2023 theme
+  (accent1 #156082, Aptos Narrow 11), Excel table TableStyleMedium2 banded with filters, freeze B2, the sample's column
+  widths, d-mmm-yy dates, "$"#,##0.00_);[Red]("$"…) for Burdened/Remaining, "$"#,##0.00 for Paid; Payment Terms wraps,
+  row height set for multi-line terms. Notes column (Q) kept. File name Over 200K Report_YYYY.MM.DD.xlsx. Vendor Name
+  Check uses the same writer. Opened in Excel via COM: no repair, table/style/font/formats as in the sample.
+- A/P UDQ box (user): Settings ▸ ATLAS data source ▸ "A/P UDQ" (udqIds key "ap", atlasIds().ap; built-in "" in qa/prod).
+  When set and inside ATLAS (AtlasLive.ok), opening Management pulls it (mgApAutoPull/mgPullAp; dropped file left alone;
+  retries at most every PM_AUTO_PULL_MIN). JSON field names UNKNOWN: mgApJsonToGrid turns keys into words
+  (RequestNumber -> "Request Number") to hit the export headers. Tested with simulated PascalCase JSON = same Paid to Date.
+  OPEN: get a real A/P UDQ JSON sample once it exists and confirm the field names.

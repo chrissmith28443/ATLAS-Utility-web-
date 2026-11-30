@@ -70,10 +70,13 @@ const ATLAS_UDQ_CONFIG = {
       // Fast (active-only) copies of the other modules — saved for later; nothing pulls them
       // yet (only srfFast and plsFast are used). Same idea: quick display first, full after.
       prFast: "", pmctFast: "", wsFast: "", irFast: "", dtrFast: "",
+      // A/P (2.9.49): Accounts Payable receipts — Paid to Date on the Management tab's Over $200K
+      // report. Not created in ATLAS yet; until then drop the A/P export in the Dashboard drop box.
+      ap: "",
     },
     prod: {                  // TODO: fill production UDQ IDs at publish
       srf: "", srfFast: "", pr: "", prFast: "", pmct: "", pmctFast: "", ws: "", wsFast: "",
-      pls: "", plsFast: "", ir: "", irFast: "", dtr: "", dtrFast: "",
+      pls: "", plsFast: "", ir: "", irFast: "", dtr: "", dtrFast: "", ap: "",
     },
   },
 
@@ -250,6 +253,7 @@ function atlasIds() {
     dtr:      pick("dtr"),
     // Fast copies saved for later (only srfFast / plsFast are pulled today):
     prFast: pick("prFast"), pmctFast: pick("pmctFast"), wsFast: pick("wsFast"), irFast: pick("irFast"), dtrFast: pick("dtrFast"),
+    ap:       pick("ap"),       // A/P receipts — Management › Over $200K report (2.9.49)
     christmasTree: { srf, pr, pmct, ws },
   };
 }

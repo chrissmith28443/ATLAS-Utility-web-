@@ -4095,7 +4095,7 @@ function copHubTabs() {
    then always clickable), and not while a pull is still running. Settings ›
    General › "Dashboard UDQ drop box" switches it off altogether.
    ------------------------------------------------------------------------- */
-const COP_HUB_UDQ = { cop: "Metrics", metrics: "Metrics", pmr: "Metrics", ecm: "Metrics", mwmtr: "Metrics", mwpr: "Metrics", mpls: "Metrics", mlang: "IR/DTR", proc: "PR", prop: "PMCT", pls: "PLS", mgmt: "A/P" };
+const COP_HUB_UDQ = { cop: "SRF", metrics: "SRF", pmr: "SRF", ecm: "SRF", mwmtr: "SRF", mwpr: "SRF", mpls: "SRF", mlang: "IR/DTR", proc: "PR", prop: "PMCT", pls: "PLS", mgmt: "A/P" };
 const CopDrop = { status: "", err: false, busy: false };
 /** A pull from ATLAS has worked this session = the Utility is running connected to ATLAS. */
 function copAtlasConnected() { return typeof AtlasLive !== "undefined" && !!AtlasLive.ok; }
@@ -4106,9 +4106,11 @@ function copHubDropOn() {
   if (copAtlasConnected()) return false;
   try { return typeof AtlasSettings === "undefined" || AtlasSettings.get().dashDrop !== false; } catch (e) { return true; }
 }
-/** Out of sight while a pull is still running, so it never flashes up inside ATLAS. */
+/** Out of sight while a pull is still running, so it never flashes up inside ATLAS.
+    The Management tab always has it (2.9.48): the A/P export has no UDQ yet, so it's
+    dropped by hand even inside ATLAS — in this same box, with or without UDQs. */
 function copHubDropShown() {
-  return copHubDropOn() && !CopPull.busy && !(typeof PmPull !== "undefined" && PmPull.busy);
+  return (copHubDropOn() || AppState.activeTool === "mgmt") && !CopPull.busy && !(typeof PmPull !== "undefined" && PmPull.busy);
 }
 /** Does this tab's UDQ have data loaded? (Shipments and the Metrics tabs follow the Metrics UDQ.) */
 function copHubHas(id) {
@@ -4125,13 +4127,13 @@ function copHubRefreshTabs() {
 }
 function copHubDropBox() {
   const chip = (u, on) => `<span class="cop-drop-chip ${on ? "on" : ""}">${on ? "&#10003; " : ""}${esc(u)}</span>`;
-  const has = { Metrics: AppState.udqType === "metrics", PR: copHubHas("proc"), PMCT: copHubHas("prop"), PLS: copHubHas("pls"), "IR/DTR": copHubHas("mlang"), "A/P": typeof MgAp !== "undefined" && !!MgAp.rows };
+  const has = { SRF: AppState.udqType === "metrics", PR: copHubHas("proc"), PMCT: copHubHas("prop"), PLS: copHubHas("pls"), "IR/DTR": copHubHas("mlang"), "A/P": typeof MgAp !== "undefined" && !!MgAp.rows };
   const box = el(`<div class="cop-drop">
     <div class="dropzone compact" tabindex="0" role="button" aria-label="Drop UDQ exports for the Dashboard"
-      title="Metrics, PR, PMCT, PLS, IR and DTR UDQ exports and the A/P export (.xlsx) — one or several at once, or click to browse. Each lights up its own tab.">
+      title="SRF, PR, PMCT, PLS, IR and DTR UDQ exports and the A/P export (.xlsx) — one or several at once, or click to browse. Each lights up its own tab.">
       <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;color:var(--steel)">
         <path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
-      <div style="flex:1;min-width:0"><div class="dz-title">${CopDrop.busy ? "Reading…" : "Drop UDQs here"}</div></div>
+      <div style="flex:1;min-width:0"><div class="dz-title">${CopDrop.busy ? "Reading…" : "Drop UDQs and the A/P export here"}</div></div>
       <div class="cop-drop-chips" aria-label="Loaded UDQs">${Object.keys(has).map((u) => chip(u, has[u])).join("")}</div>
     </div>
     <input type="file" accept=".xlsx,.xlsm,.xls" multiple hidden>
@@ -4173,7 +4175,7 @@ async function copHubIngest(fileList) {
   const got = new Set(), parts = [], bad = [], other = [];
   for (const m of mains) {
     if (m.t === "metrics") {
-      if (AppState.udqType === "metrics" && AppState.fileName === m.f.name) { got.add("Metrics"); parts.push("Metrics → Shipments, Metrics, PMR, Export-Controlled"); }
+      if (AppState.udqType === "metrics" && AppState.fileName === m.f.name) { got.add("SRF"); parts.push("SRF → Shipments, Metrics, PMR, Export-Controlled"); }
       else bad.push(m.f.name);
     } else other.push(m.f.name);
   }

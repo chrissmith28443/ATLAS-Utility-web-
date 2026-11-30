@@ -384,6 +384,7 @@ function openSettings() {
     pr: _udqOv.pr || _udqOv.property || _udqOct.pr, pmct: _udqOv.pmct || _udqOct.pmct, ws: _udqOv.ws || _udqOct.ws,
     pls: _udqOv.pls, plsFast: _udqOv.plsFast, ir: _udqOv.ir, dtr: _udqOv.dtr,
     prFast: _udqOv.prFast, pmctFast: _udqOv.pmctFast, wsFast: _udqOv.wsFast, irFast: _udqOv.irFast, dtrFast: _udqOv.dtrFast,
+    ap: _udqOv.ap,
   };
   const _udqLater = "Active records only, for a quick first display. Saved for later — nothing pulls it yet.";
   const _udqOvCount = Object.keys(_udqCur).filter((k) => String(_udqCur[k] || "").trim()).length;
@@ -407,7 +408,8 @@ function openSettings() {
     _udqField("setUdqIr", "IR UDQ", _udqCur.ir, _udqBuiltins.ir, "Interpretation requests. Saved for a future Dashboard tab; nothing pulls it yet.") +
     _udqField("setUdqIrFast", "Fast IR UDQ", _udqCur.irFast, _udqBuiltins.irFast, _udqLater) +
     _udqField("setUdqDtr", "DTR UDQ", _udqCur.dtr, _udqBuiltins.dtr, "Translation requests. Saved for a future Dashboard tab; nothing pulls it yet.") +
-    _udqField("setUdqDtrFast", "Fast DTR UDQ", _udqCur.dtrFast, _udqBuiltins.dtrFast, _udqLater);
+    _udqField("setUdqDtrFast", "Fast DTR UDQ", _udqCur.dtrFast, _udqBuiltins.dtrFast, _udqLater) +
+    _udqField("setUdqAp", "A/P UDQ", _udqCur.ap, _udqBuiltins.ap, "Accounts Payable receipts — Paid to Date on the Management tab's Over $200K report. Until it's set, drop the A/P export in the Dashboard drop box.");
 
   const overlay = el(`
     <div class="settings-overlay" id="settingsOverlay">
@@ -758,7 +760,7 @@ function openSettings() {
     }
     const UDQ_BOXES = { srf: "setUdqSrf", srfFast: "setUdqSrfFast", pr: "setUdqPr", prFast: "setUdqPrFast",
       pmct: "setUdqPmct", pmctFast: "setUdqPmctFast", ws: "setUdqWs", wsFast: "setUdqWsFast",
-      pls: "setUdqPls", plsFast: "setUdqPlsFast", ir: "setUdqIr", irFast: "setUdqIrFast", dtr: "setUdqDtr", dtrFast: "setUdqDtrFast" };
+      pls: "setUdqPls", plsFast: "setUdqPlsFast", ir: "setUdqIr", irFast: "setUdqIrFast", dtr: "setUdqDtr", dtrFast: "setUdqDtrFast", ap: "setUdqAp" };
     const udqVals = {};
     for (const k of Object.keys(UDQ_BOXES)) udqVals[k] = readUdq(UDQ_BOXES[k]);
     if (udqBad.length || apiBad) {

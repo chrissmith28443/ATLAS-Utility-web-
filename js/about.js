@@ -13,6 +13,25 @@
 
 const ATLAS_CHANGELOG = [
   {
+    version: "2.9.49",
+    title: "Over $200K report: same look as the hand-built report, PLS payment terms",
+    notes: [
+      "The Over $200K report now looks like the hand-built one: blue banded Excel table with filters, frozen top row and first column, the same column widths, $ amounts and d-mmm-yy dates. File name is Over 200K Report_YYYY.MM.DD.xlsx.",
+      "PLS lines with a blank Payment Terms now use the terms written in Vendor Cancellation Terms (its \"Payment terms:\" part if there is one). Those cells are highlighted yellow and noted so they get checked.",
+      "The Vendor names check export uses the same table look.",
+      "Settings ▸ ATLAS data source has a new A/P UDQ box. Once the A/P UDQ exists in ATLAS, put its ID there and the Management tab pulls Paid to Date by itself inside ATLAS. Until then, drop the A/P export as before.",
+    ],
+  },
+  {
+    version: "2.9.48",
+    title: "One drop box for the UDQs and the A/P export",
+    notes: [
+      "Management: the separate A/P drop zone is gone. Drop the A/P export in the Dashboard drop box, on its own or together with the UDQs, all at once.",
+      "Inside ATLAS, the drop box now also shows on the Management tab, so the A/P export can be dropped there.",
+      "The drop box's chip for the SRF UDQ now says SRF instead of Metrics.",
+    ],
+  },
+  {
     version: "2.9.47",
     title: "New Management tab: Over $200K report and the weekly slide",
     notes: [

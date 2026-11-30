@@ -147,9 +147,11 @@ async function appMaybeDashboardUdq(file) {
     const head = udqMoveRequestIdLast(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: null }));
     svc = typeof pmIsPlsGrid === "function" && pmIsPlsGrid(head) ? "PLS"
       : typeof mgIsApGrid === "function" && mgIsApGrid(head) ? "AP"                               // A/P export → Management
-      : typeof mgIsRimsGrid === "function" && mgIsRimsGrid(head) ? "RIMS" : xtClassifyService(head);   // RIMS export → Management
+      : typeof mgIsRimsGrid === "function" && mgIsRimsGrid(head) ? "RIMS"                         // RIMS export → Management
+      : typeof mgLingTake === "function" && (/linguist/i.test(file.name) || wb.SheetNames.some((n) => /linguist/i.test(n))) ? "LING"   // RIMS Linguist List (2.9.52)
+      : xtClassifyService(head);
     if (!svc || svc === "SRF") return false;
-    if (svc !== "PLS" && svc !== "AP" && svc !== "RIMS") {
+    if (svc !== "PLS" && svc !== "AP" && svc !== "RIMS" && svc !== "LING") {
       const grid = workbookToGrid(buf);
       let n = 0;
       for (let r = 2; r <= gridMaxRow(grid) && n < 2; r++) if (/^WMTR-/i.test(norm(gridCell(grid, r, 1)))) n++;

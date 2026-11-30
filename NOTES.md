@@ -1206,3 +1206,25 @@ Arrived Warehouse or the warehouse actual date is filled.
   (participants) look like Stipend — candidates to drop / own tab. Waiting on the user's PLS counterpart.
 - User: PLS Onsite Support List and Visa Arrangement List removed for now (not checked at all). Now 832 rows on 460
   requests, 28 POCs; 3,456 of 4,689 exact; Stipend tab 332. A/P receipts are 630 of the 832 rows.
+
+## v2.9.52 (2026-11-30) — Vendor Names: RIMS Linguist List
+- PLS rep's feedback (Downloads\Vendor Fields Checked Against RIMS_2026.11.30_inputs.xlsx): every field "Yes" except
+  Stipend ("No" — own tab, so they can see something is entered), Onsite Support + Visa Arrangement ("Not all the time"
+  — rep wants each on its own tab), Interpretation + Translation ("Yes", but individual linguists live in the RIMS
+  Linguist List, which RIMS can't export — rep suggests asking Jose to add an export). Other Services: rep will look at
+  "Various Participants".
+- User added the Linguist List as tab 2 of that workbook. Headerless: A last name (or company), B first name ("." =
+  company), C phone, D company / display name, E country, F state, G ?, H approval status (mostly blank), I contract.
+  ATLAS writes linguists as "First Last" (86) or col D (19) — never "Last First".
+- Added MgLing (mgmt.js): drop box takes a file named "Linguist…" or any workbook with a tab named "Linguist…"
+  (Linguists chip). Interpretation / Translation List entries match RIMS or the Linguist List (best result wins);
+  linguist names with extra spaces go on the RIMS extra spaces tab. Session only, like RIMS.
+- 30 Nov data: Interpretation 202 of 216 exact (was 134), 9 to fix; Translation 48 of 48 (was 17). Totals 801 rows on
+  457 requests, 28 POCs; 3,555 of 4,689 exact.
+- User: "Yes, add both" → PLS Onsite Support + Visa Arrangement checked again, each on its own export tab (not in the
+  main list or counts, like Stipend); A/P receipts also matched against the Linguist List.
+- Final 30 Nov numbers: 717 rows on 423 requests, 28 POCs; 3,665 of 4,689 exact. A/P 488 of 1,135 exact (was 378),
+  546 to fix. Own tabs: Stipend 332, Onsite Support 14 (of 29 entries), Visa Arrangement 20 (of 29).
+- Possible next: Onsite Support entries like "Angelika Thomasson" are linguists — Onsite isn't matched against the
+  Linguist List (only Interpretation, Translation, A/P).
+- Drop-box title now wraps instead of running under the chips on narrow screens (app.css).

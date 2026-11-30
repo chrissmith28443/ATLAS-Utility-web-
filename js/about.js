@@ -13,6 +13,16 @@
 
 const ATLAS_CHANGELOG = [
   {
+    version: "2.9.52",
+    title: "Vendor Names: RIMS Linguist List; Onsite Support and Visa tabs",
+    notes: [
+      "The Dashboard drop box takes the RIMS Linguist List — a file or a tab named \"Linguist…\" (it can be the second tab of a workbook). A new Linguists chip lights up when it's loaded.",
+      "PLS Interpretation and Translation list vendors and A/P receipt vendors now count as matching when they're exactly a linguist's company / display name or First Last name from that list.",
+      "Linguist names with extra spaces join the RIMS extra spaces tab.",
+      "PLS Onsite Support and Visa Arrangement lists are checked again, each on its own tab of the export — they only need to match RIMS when a vendor is paid for the service.",
+    ],
+  },
+  {
     version: "2.9.51",
     title: "Vendor Names: Cost List only for PR and SRF",
     notes: [

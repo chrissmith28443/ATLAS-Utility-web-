@@ -4128,10 +4128,11 @@ function copHubRefreshTabs() {
 function copHubDropBox() {
   const chip = (u, on) => `<span class="cop-drop-chip ${on ? "on" : ""}">${on ? "&#10003; " : ""}${esc(u)}</span>`;
   const has = { SRF: AppState.udqType === "metrics", PR: copHubHas("proc"), PMCT: copHubHas("prop"), PLS: copHubHas("pls"),
-    IR: typeof MxLang !== "undefined" && !!MxLang.ir, DTR: typeof MxLang !== "undefined" && !!MxLang.dtr, "A/P": typeof MgAp !== "undefined" && !!MgAp.rows, RIMS: typeof MgRims !== "undefined" && !!MgRims.names };
+    IR: typeof MxLang !== "undefined" && !!MxLang.ir, DTR: typeof MxLang !== "undefined" && !!MxLang.dtr, "A/P": typeof MgAp !== "undefined" && !!MgAp.rows, RIMS: typeof MgRims !== "undefined" && !!MgRims.names,
+    Linguists: typeof MgLing !== "undefined" && !!MgLing.names };
   const box = el(`<div class="cop-drop">
     <div class="dropzone compact" tabindex="0" role="button" aria-label="Drop UDQ exports for the Dashboard"
-      title="SRF, PR, PMCT, PLS, IR and DTR UDQ exports, the A/P export and the RIMS export (.xlsx) — one or several at once, or click to browse. Each lights up its own tab.">
+      title="SRF, PR, PMCT, PLS, IR and DTR UDQ exports, the A/P export, the RIMS export and the RIMS Linguist List (.xlsx) — one or several at once, or click to browse. Each lights up its own tab.">
       <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;color:var(--steel)">
         <path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
       <div style="flex:1;min-width:0"><div class="dz-title">${CopDrop.busy ? "Reading…" : "Drop UDQs, the A/P export and the RIMS export here"}</div></div>
@@ -4156,12 +4157,13 @@ async function copHubIngest(fileList) {
   const prevTab = AppState.activeTool || (AppState.udqType === "metrics" ? "metrics" : "cop");
   CopDrop.busy = true; CopDrop.status = ""; CopDrop.err = false;
   copHubRefreshTabs();
-  const svcFiles = [], mains = [], langs = [], aps = [], rims = [];
+  const svcFiles = [], mains = [], langs = [], aps = [], rims = [], lings = [];
   for (const f of list) {
-    let grid = null;
-    try { grid = workbookToGrid(await f.arrayBuffer()); } catch (e) { mains.push({ f, t: "" }); continue; }
+    let grid = null, buf = null;
+    try { buf = await f.arrayBuffer(); grid = workbookToGrid(buf); } catch (e) { mains.push({ f, t: "" }); continue; }
     if (typeof mgApTake === "function" && mgApTake(grid, f.name)) { aps.push(f.name); continue; }   // A/P export → Management (mgmt.js)
     if (typeof mgRimsTake === "function" && mgRimsTake(grid, f.name)) { rims.push(f.name); continue; }   // RIMS export → Management (2.9.50)
+    if (typeof mgLingTakeBuf === "function" && mgLingTakeBuf(buf, f.name, grid)) { lings.push(f.name); continue; }   // RIMS Linguist List → Management (2.9.52)
     const lang = typeof mxlangTake === "function" ? mxlangTake(grid, f.name) : "";
     if (lang) { langs.push(lang.toUpperCase()); continue; }          // IR / DTR → Metrics › PLS › IR / DTR
     const svc = typeof pmIsPlsGrid === "function" && pmIsPlsGrid(grid) ? "PLS"
@@ -4191,6 +4193,7 @@ async function copHubIngest(fileList) {
   if (langs.length) { got.add("IR/DTR"); parts.push(`${langs.join(", ")} → IR / DTR metrics`); }
   if (aps.length) { got.add("A/P"); parts.push("A/P export → Management"); }
   if (rims.length) { got.add("RIMS"); parts.push("RIMS export → Management"); }
+  if (lings.length) { got.add("RIMS"); parts.push("Linguist List → Management"); }
   CopDrop.busy = false;
   const errMsg = bad.length ? ` Couldn't load ${bad.join(", ")}` +
     (XTree.statusErr && XTree.status ? ` — ${XTree.status}` : PmPls.err && PmPls.status ? ` — ${PmPls.status}` : ".") : "";

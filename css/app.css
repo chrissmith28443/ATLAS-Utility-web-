@@ -1087,6 +1087,7 @@ body.theme-dark .atlas-fetch input{
 /* Dashboard drop box under the tab bar (cop.js copHubDropBox). */
 .cop-drop{ margin-top:10px; }
 .cop-drop .dropzone{ padding:10px 16px; }
+.cop-drop .dropzone.compact .dz-title{ white-space:normal; }   /* wraps instead of running under the chips on narrow screens */
 .cop-drop-chips{ display:flex; gap:6px; flex-wrap:wrap; flex:none; }
 .cop-drop-chip{ font-size:11.5px; font-weight:600; padding:3px 9px; border-radius:999px; border:1px solid #c8d0da; color:#7a8594; background:transparent; white-space:nowrap; }
 .cop-drop-chip.on{ border-color:#81c784; color:#2e7d32; background:#eaf6ea; }

@@ -322,6 +322,75 @@ function mgRimsMatch(v) {
   return res;
 }
 
+/* -------------------------------------------------------------------------
+   RIMS Linguist List — interpreters / translators, kept apart from the supplier export and not
+   exportable from RIMS, so it comes as its own sheet (file or tab named "Linguist…"): A last name
+   (or company), B first name ("." for a company), D company / display name, H approval status.
+   Only the PLS Interpretation and Translation lists are checked against it (PLS rep, 2.9.52).
+   ------------------------------------------------------------------------- */
+const MgLing = { fileName: "", names: null, idx: null, status: "" };
+const MG_LING_SECS = /^(interpretation|translation) list ›/i;
+/** Load a Linguist List grid. Returns the number of linguists. */
+function mgLingTake(grid, fileName) {
+  if (!grid || !grid.length) return 0;
+  const H = mgLowerMap(grid[0]);
+  const head = !!(H["last name"] || H["first name"]);
+  const cL = H["last name"] || 1, cF = H["first name"] || 2;
+  const cD = mgPick(H, ["company name", "display name", "company"]) || 4, cS = mgPick(H, ["approval status", "status"]) || 8;
+  const names = [];
+  for (let r = head ? 2 : 1; r <= grid.length; r++) {
+    const last = gridCell(grid, r, cL), first = gridCell(grid, r, cF), disp = gridCell(grid, r, cD);
+    if (!last.trim() && !disp.trim()) continue;
+    const co = first.trim() === "." || !first.trim();
+    // How ATLAS can write it: the company / display name, or "First Last" for a person.
+    const forms = [disp, co ? last : `${first.trim()} ${last.trim()}`].filter((x) => x.trim());
+    const raw = [disp, co ? last : `${first} ${last}`].filter((x) => x.trim() && x !== mgClean(x));   // names with extra spaces, to fix in RIMS
+    names.push({ forms, raw, status: mgCell(grid, r, cS) });
+  }
+  if (!names.length) return 0;
+  MgLing.fileName = fileName || "Linguist List"; MgLing.names = names; MgLing.idx = null;
+  MgLing.status = `Linguist List: ${MgLing.fileName} · ${names.length.toLocaleString()} linguists.`;
+  _mgVCache = null;
+  return names.length;
+}
+/** A dropped workbook with a sheet named "Linguist…" (any tab), or a file named that → the Linguist List. */
+function mgLingTakeBuf(buf, fileName, grid) {
+  if (/linguist/i.test(fileName || "")) return mgLingTake(grid, fileName);
+  const wb = XLSX.read(buf, { type: "array", bookSheets: true });
+  const sheet = (wb.SheetNames || []).find((n) => /linguist/i.test(n));
+  if (!sheet) return 0;
+  const all = workbookAllSheets(buf);
+  return mgLingTake(all.grids[sheet], `${fileName} › ${sheet}`);
+}
+function mgLingMatch(v) {
+  if (!MgLing.idx) {
+    const exact = new Map(), loose = new Map();
+    for (const e of MgLing.names) {
+      const st = `Linguist List${e.status ? ` — ${e.status}` : ""}`;
+      for (const f of e.forms) {
+        const x = { clean: mgClean(f), status: st };
+        if (!exact.has(x.clean)) exact.set(x.clean, x);
+        if (!loose.has(mgNameNorm(f))) loose.set(mgNameNorm(f), x);
+      }
+    }
+    MgLing.idx = { exact, loose };
+  }
+  const I = MgLing.idx, t = mgClean(v);
+  if (I.exact.has(t)) return t === v ? { ok: true, e: I.exact.get(t) } : { e: I.exact.get(t), issue: `Extra spaces — ${mgSpaceIssue(v).toLowerCase()}` };
+  if (I.loose.has(mgNameNorm(v))) return { e: I.loose.get(mgNameNorm(v)), issue: "Spelled differently from the RIMS Linguist List (capitals, punctuation or spacing)" };
+  return null;
+}
+/** RIMS check for one vendor entry — Interpretation / Translation lists and A/P receipts (linguists get paid)
+    also against the Linguist List (best of the two). */
+function mgVendMatch(s) {
+  const r = mgRimsMatch(s.vendor);
+  if (r.ok || !MgLing.names || !(MG_LING_SECS.test(s.where) || s.ap)) return r;
+  const l = mgLingMatch(s.vendor);
+  const rank = (x) => (!x ? 9 : x.ok ? 0 : /^Extra/.test(x.issue) ? 1 : /^Spelled/.test(x.issue) ? 2 : x.e ? 3 : 4);
+  if (rank(l) < rank(r)) return l;
+  return r.e ? r : { e: null, issue: "Not in RIMS or the Linguist List" };
+}
+
 /* Every vendor name in a UDQ grid: [{ rec:{ id, svc, poc, email, status }, where, vendor (as typed) }].
    Vendor columns in the Cost List (PR / SRF / PMCT / WS) and in every PLS service list. Nested sub-tables (attachments, travelers, daily
    status history, transshipments) are skipped. Airline carriers on PLS itineraries aren't vendors. */
@@ -353,8 +422,8 @@ function mgVendorSpots(grid, svc) {
       sec = { title: norm(row[1]), cols: [] };
       // PR / SRF / PMCT / WS: only the Cost List vendor has to match RIMS — Inventory List vendors and the
       // Shipping Activity carrier / freight forwarder don't (user, 2.9.51). PLS: every service list.
-      // PLS Onsite Support (TTI staff) and Visa Arrangement (participants) lists aren't checked (user, 2.9.51).
-      if (isPls ? !/^(onsite support list|visa arrangement list)$/i.test(sec.title) : /^cost list$/i.test(sec.title))
+      // PLS Onsite Support and Visa Arrangement lists go on their own tabs (PLS rep, 2.9.52 — see mgVendorModel).
+      if (isPls || /^cost list$/i.test(sec.title))
         hdr.forEach((h, i) => { if (MG_VEND_COLS.indexOf(normKey(h)) !== -1) sec.cols.push({ c: i + 1, label: norm(h) }); });
       nest = 0; r++;
       continue;
@@ -385,7 +454,7 @@ function mgVendorModel() {
   const m = mgModel();
   const X = typeof XTree !== "undefined" ? XTree.slots : {};
   const grids = [[m.src.pr, "PR"], [X.PMCT && X.PMCT.grid, "PMCT"], [X.WS && X.WS.grid, "WS"], [m.src.srf, "SRF"], [m.src.pls, "PLS"]];
-  const keys = grids.map((g) => g[0]).concat([MgAp.rows, MgRims.names]);
+  const keys = grids.map((g) => g[0]).concat([MgAp.rows, MgRims.names, MgLing.names]);
   if (_mgVCache && _mgVCache.keys.every((k, i) => k === keys[i])) return _mgVCache.v;
   const v = { rows: [], spots: 0, ok: 0, pocs: [], loaded: grids.filter((g) => g[0]).map((g) => g[1]) };
   if (!MgRims.names) { _mgVCache = { keys, v }; return v; }
@@ -407,13 +476,14 @@ function mgVendorModel() {
     const rec = recByKey.get(p.key) || { id: p.req, svc: (p.key.match(/^[A-Z]+/) || [""])[0], poc: "", email: "", status: "" };
     spots.push({ rec, where: "A/P receipt › Vendor", vendor: raw, ap: p });
   }
-  // Stipend / Per Diem / Honoraria participants don't need to be in RIMS — their own tab (user, 2.9.50).
-  const isStipend = (s) => /^stipend/i.test(s.where);
-  v.spots = spots.filter((s) => !isStipend(s)).length;
+  // Own tabs, not in the main list or counts: Stipend / Per Diem / Honoraria participants don't need to be in RIMS
+  // (user, 2.9.50); Onsite Support and Visa Arrangement only need to when a vendor is paid for it (PLS rep, 2.9.52).
+  const tabOf = (s) => (/^stipend/i.test(s.where) ? "stipend" : /^onsite support list/i.test(s.where) ? "onsite" : /^visa arrangement list/i.test(s.where) ? "visa" : "");
+  v.spots = spots.filter((s) => !tabOf(s)).length;
   const grouped = new Map();
   for (const s of spots) {
-    const res = mgRimsMatch(s.vendor);
-    if (res.ok) { if (!isStipend(s)) v.ok++; continue; }
+    const res = mgVendMatch(s);
+    if (res.ok) { if (!tabOf(s)) v.ok++; continue; }
     const k = `${s.rec.id}|${s.where}|${s.vendor}`;
     let g = grouped.get(k);
     if (!g) {
@@ -421,19 +491,23 @@ function mgVendorModel() {
       const note = s.ap && apNote.get(`${s.rec.id}|${s.ap.vendor}`);
       if (note) issue += `. Over $200K report: ${note}`;
       g = { poc: s.rec.poc, email: s.rec.email, id: s.rec.id, svc: s.rec.svc, status: s.rec.status, where: s.where, vendor: s.vendor,
-        rims: res.e ? res.e.clean : "", rimsStatus: res.e ? res.e.status : "", issue, n: 0, stipend: isStipend(s) };
+        rims: res.e ? res.e.clean : "", rimsStatus: res.e ? res.e.status : "", issue, n: 0, tab: tabOf(s) };
       grouped.set(k, g);
     }
     g.n++;
   }
   const byPoc = (a, b) => (!a.poc - !b.poc) || a.poc.localeCompare(b.poc) || a.id.localeCompare(b.id) || a.where.localeCompare(b.where) || a.vendor.localeCompare(b.vendor);
   const all = Array.from(grouped.values()).sort(byPoc);
-  v.rows = all.filter((r) => !r.stipend);
-  v.stipend = all.filter((r) => r.stipend);
+  v.rows = all.filter((r) => !r.tab);
+  v.stipend = all.filter((r) => r.tab === "stipend");
+  v.onsite = all.filter((r) => r.tab === "onsite");
+  v.visa = all.filter((r) => r.tab === "visa");
   // RIMS's own names with extra spaces (fix in RIMS).
   mgRimsIndex();
   v.rimsFix = MgRims.names.filter((e) => e.name !== e.clean).map((e) => ({ name: e.name, clean: e.clean, status: e.status, type: e.type, issue: mgSpaceIssue(e.name) }))
     .sort((a, b) => a.clean.localeCompare(b.clean));
+  for (const e of MgLing.names || []) for (const x of e.raw)
+    v.rimsFix.push({ name: x, clean: mgClean(x), status: e.status, type: "Linguist List", issue: mgSpaceIssue(x) });
   const pm = new Map();
   for (const r of v.rows) {
     const k = r.poc || "";
@@ -688,6 +762,9 @@ async function mgDownloadVendors(v, poc) {
   const sheets = [{ name: "Vendor names", table: "Vendor_names", head, widths, rows: mine(v.rows).map(line) }];
   const stip = mine(v.stipend);
   if (stip.length) sheets.push({ name: "Stipend participants", table: "Stipend_participants", head, widths, rows: stip.map(line) });
+  const onsite = mine(v.onsite), visa = mine(v.visa);
+  if (onsite.length) sheets.push({ name: "Onsite Support", table: "Onsite_Support", head, widths, rows: onsite.map(line) });
+  if (visa.length) sheets.push({ name: "Visa Arrangement", table: "Visa_Arrangement", head, widths, rows: visa.map(line) });
   if (!one) {
     sheets.push({ name: "RIMS extra spaces", table: "RIMS_extra_spaces", head: ["Company Name in RIMS (as entered)", "Should be", "What's wrong", "Approval Status", "Supplier Type"],
       widths: [50, 50, 34, 16, 30], rows: v.rimsFix.map((e) => [e.name, e.clean, e.issue, e.status, e.type]) });
@@ -752,7 +829,7 @@ function mgReportCard() {
   return card;
 }
 
-const MG_VEND_INFO = `<b>Vendor Names: ATLAS vs. RIMS</b><br>Every vendor name in ATLAS must match a RIMS Company Name exactly, character for character.<br>Checked: the Cost List vendor (PR, SRF), every PLS service list's Vendor Name, and the A/P receipts' vendor. Not checked: Inventory List vendors, the Shipping Activity carrier / freight forwarder, the PLS Onsite Support and Visa Arrangement lists, and airline carriers on PLS itineraries.<br>Stipend / Per Diem / Honoraria participants don't need to be in RIMS — they're on their own tab. RIMS names are compared as they should read (no extra spaces); the RIMS names that do have extra spaces are on their own tab, to fix in RIMS.<br><b>Closest RIMS name</b> is a suggestion — check it before changing ATLAS.`;
+const MG_VEND_INFO = `<b>Vendor Names: ATLAS vs. RIMS</b><br>Every vendor name in ATLAS must match a RIMS Company Name exactly, character for character.<br>Checked: the Cost List vendor (PR, SRF), every PLS service list's Vendor Name, and the A/P receipts' vendor. Not checked: Inventory List vendors, the Shipping Activity carrier / freight forwarder, and airline carriers on PLS itineraries.<br>PLS Onsite Support and Visa Arrangement lists are on their own tabs — they only need to match RIMS when a vendor is paid for the service (not TTI staff, not reimbursed visas).<br>PLS Interpretation and Translation lists and A/P receipts also count a name from the RIMS <b>Linguist List</b> (company / display name, or First Last) as a match — drop it in the box above as a file or tab named "Linguist…".<br>Stipend / Per Diem / Honoraria participants don't need to be in RIMS — they're on their own tab. RIMS names are compared as they should read (no extra spaces); the RIMS names that do have extra spaces are on their own tab, to fix in RIMS.<br><b>Closest RIMS name</b> is a suggestion — check it before changing ATLAS.`;
 const MG_LIST_MAX = 400;
 function mgVendorCard() {
   const v = mgVendorModel();
@@ -773,12 +850,12 @@ function mgVendorCard() {
   const body = el(`<div>
     <div class="mg-sum"><span><b>${v.rows.length.toLocaleString()}</b> names to fix on <b>${reqs.toLocaleString()}</b> requests · ${v.pocs.length} TTI POCs</span>
       <span>${v.ok.toLocaleString()} of ${v.spots.toLocaleString()} vendor entries match RIMS exactly</span></div>
-    <div class="mg-sum" style="font-size:12.5px;color:var(--ax-muted)"><span>Own tabs in the export: ${v.stipend.length.toLocaleString()} Stipend / Per Diem participant names (don't need to be in RIMS) · ${v.rimsFix.length.toLocaleString()} RIMS names with extra spaces (fix in RIMS)</span></div>
+    <div class="mg-sum" style="font-size:12.5px;color:var(--ax-muted)"><span>Own tabs in the export: ${v.stipend.length.toLocaleString()} Stipend / Per Diem participant names (don't need to be in RIMS) · ${v.onsite.length.toLocaleString()} Onsite Support · ${v.visa.length.toLocaleString()} Visa Arrangement (must match RIMS only when a vendor is paid for it) · ${v.rimsFix.length.toLocaleString()} RIMS ${MgLing.names ? "and Linguist List " : ""}names with extra spaces (fix in RIMS)</span></div>
     ${v.rows.length ? `<div class="mg-src" style="align-items:center">
       <label style="font-size:12.5px">TTI POC <select id="mgPoc" class="copx-sel"><option value="">All TTI POCs</option>${pocOpts}</select></label>
       <button class="copx-btn" id="mgVShow" type="button">${MgUi.vendOpen ? "Hide list" : "Show list"}</button>
       <button class="copx-btn green" id="mgVDl" type="button">${MgUi.poc ? "Export this POC's list" : "Export to Excel"}</button></div>` : ""}
-    <div class="pmx-status" id="mgVStatus">${esc(MgRims.status)} Checked: ${esc(v.loaded.concat(MgAp.rows ? ["A/P"] : []).join(", "))}.</div></div>`);
+    <div class="pmx-status" id="mgVStatus">${esc(MgRims.status)} ${esc(MgLing.names ? MgLing.status : "No Linguist List — PLS Interpretation / Translation names are checked against the RIMS export only.")} Checked: ${esc(v.loaded.concat(MgAp.rows ? ["A/P"] : []).join(", "))}.</div></div>`);
   card.appendChild(body);
   if (!v.rows.length) return card;
   const sel = MgUi.poc ? (MgUi.poc === "__none__" ? "" : MgUi.poc) : null;

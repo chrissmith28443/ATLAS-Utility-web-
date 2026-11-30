@@ -323,8 +323,7 @@ function mgRimsMatch(v) {
 }
 
 /* Every vendor name in a UDQ grid: [{ rec:{ id, svc, poc, email, status }, where, vendor (as typed) }].
-   Vendor columns in any titled section (Cost List, Inventory List, Shipping Activity &
-   History, every PLS service list…). Nested sub-tables (attachments, travelers, daily
+   Vendor columns in the Cost List (PR / SRF / PMCT / WS) and in every PLS service list. Nested sub-tables (attachments, travelers, daily
    status history, transshipments) are skipped. Airline carriers on PLS itineraries aren't vendors. */
 const MG_VEND_COLS = ["vendor", "vendor name", "actual vendor", "recommended vendor", "carrier / freight forwarder"];
 const MG_NESTED = /^(attachments?|attachment list|travelers|daily status history|transshipments)$/i;
@@ -352,7 +351,11 @@ function mgVendorSpots(grid, svc) {
     if (filled.length === 1 && filled[0] === 1 && !/^[\d.,\s]+$/.test(norm(row[1]))) {      // section title in col B
       const hdr = grid[r] || [];
       sec = { title: norm(row[1]), cols: [] };
-      hdr.forEach((h, i) => { if (MG_VEND_COLS.indexOf(normKey(h)) !== -1) sec.cols.push({ c: i + 1, label: norm(h) }); });
+      // PR / SRF / PMCT / WS: only the Cost List vendor has to match RIMS — Inventory List vendors and the
+      // Shipping Activity carrier / freight forwarder don't (user, 2.9.51). PLS: every service list.
+      // PLS Onsite Support (TTI staff) and Visa Arrangement (participants) lists aren't checked (user, 2.9.51).
+      if (isPls ? !/^(onsite support list|visa arrangement list)$/i.test(sec.title) : /^cost list$/i.test(sec.title))
+        hdr.forEach((h, i) => { if (MG_VEND_COLS.indexOf(normKey(h)) !== -1) sec.cols.push({ c: i + 1, label: norm(h) }); });
       nest = 0; r++;
       continue;
     }
@@ -368,7 +371,8 @@ function mgVendorSpots(grid, svc) {
     if (!sec || !sec.cols.length) continue;
     for (const { c, label } of sec.cols) {
       const v = gridCell(grid, r, c);
-      if (v.trim() && !PLACEHOLDER_VALUES.has(norm(v).toUpperCase())) out.push({ rec, where: `${sec.title} › ${label}`, vendor: v });
+      // Skip blanks, placeholders and "N/A (Hand Carry…)" — not vendors.
+      if (v.trim() && !PLACEHOLDER_VALUES.has(norm(v).toUpperCase()) && !/^n\/a\b/i.test(v.trim())) out.push({ rec, where: `${sec.title} › ${label}`, vendor: v });
     }
   }
   return out;
@@ -748,7 +752,7 @@ function mgReportCard() {
   return card;
 }
 
-const MG_VEND_INFO = `<b>Vendor Names: ATLAS vs. RIMS</b><br>Every vendor name in ATLAS must match a RIMS Company Name exactly, character for character.<br>Checked: Cost List vendor, Inventory List vendor / recommended / actual vendor, Shipping Activity carrier / freight forwarder, every PLS service list's Vendor Name, and the A/P receipts' vendor. Airline carriers on PLS itineraries aren't checked.<br>Stipend / Per Diem / Honoraria participants don't need to be in RIMS — they're on their own tab. RIMS names are compared as they should read (no extra spaces); the RIMS names that do have extra spaces are on their own tab, to fix in RIMS.<br><b>Closest RIMS name</b> is a suggestion — check it before changing ATLAS.`;
+const MG_VEND_INFO = `<b>Vendor Names: ATLAS vs. RIMS</b><br>Every vendor name in ATLAS must match a RIMS Company Name exactly, character for character.<br>Checked: the Cost List vendor (PR, SRF), every PLS service list's Vendor Name, and the A/P receipts' vendor. Not checked: Inventory List vendors, the Shipping Activity carrier / freight forwarder, the PLS Onsite Support and Visa Arrangement lists, and airline carriers on PLS itineraries.<br>Stipend / Per Diem / Honoraria participants don't need to be in RIMS — they're on their own tab. RIMS names are compared as they should read (no extra spaces); the RIMS names that do have extra spaces are on their own tab, to fix in RIMS.<br><b>Closest RIMS name</b> is a suggestion — check it before changing ATLAS.`;
 const MG_LIST_MAX = 400;
 function mgVendorCard() {
   const v = mgVendorModel();

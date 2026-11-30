@@ -13,6 +13,15 @@
 
 const ATLAS_CHANGELOG = [
   {
+    version: "2.9.51",
+    title: "Vendor Names: Cost List only for PR and SRF",
+    notes: [
+      "Vendor Names: ATLAS vs. RIMS now checks only the Cost List vendor for PR and SRF. Inventory List vendors (SRF Vendor, PR Recommended / Actual Vendor) and the Shipping Activity carrier / freight forwarder don't have to match RIMS.",
+      "Entries like \"N/A (Hand Carry - no vendor involved)\" are skipped — they aren't vendors.",
+      "PLS Onsite Support and Visa Arrangement lists aren't checked for now (TTI staff and participants, not vendors).",
+    ],
+  },
+  {
     version: "2.9.50",
     title: "Vendor Names: ATLAS vs. RIMS",
     notes: [

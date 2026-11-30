@@ -1190,3 +1190,19 @@ Arrived Warehouse or the warehouse actual date is filled.
   12 double inside, 1 start, 1 both); ATLAS is compared with the cleaned RIMS name (mgClean: whitespace collapsed + trimmed),
   and the RIMS Name column shows the cleaned name. Now 1,384 rows on 571 requests, 28 POCs; 3,714 of 7,873 exact.
 - Drop box: IR and DTR chips split (were one "IR/DTR" chip); the IR / DTR metrics tab itself is still one tab.
+## v2.9.51 (2026-11-30) — Vendor Names: Cost List only for PR and SRF
+- User correction: SRF Inventory List "Vendor" doesn't need to match RIMS — skipped (mgVendorSpots). Spots still checked:
+  PR Cost List Vendor, PR Inventory List Recommended + Actual Vendor, SRF Cost List Vendor Name, SRF Shipping Activity &
+  History Carrier / Freight Forwarder, every PLS service list Vendor Name (Stipend on its own tab), A/P receipt Vendor;
+  PMCT / WS Inventory + Cost List when loaded (not tested — no exports). Asked the user about PR Inventory + SRF carrier.
+- 30 Nov data: 1,066 rows to fix on 531 requests, 28 POCs; 3,597 of 5,624 entries exact.
+- Follow-up (user): also removed PR Inventory List (Recommended + Actual Vendor) and SRF Shipping Activity carrier /
+  freight forwarder → non-PLS UDQs check the Cost List only. "N/A (…)" entries skipped. Now 866 rows on 463 requests,
+  28 POCs; 3,472 of 4,747 exact. Field list for the user's PLS counterpart: Downloads\Vendor Fields Checked Against
+  RIMS_2026.11.30.xlsx (per field: entries, exact %, names to fix, RIMS types matched, top misses, my read, Yes/No column).
+- My read of the PLS fields: Lodging, Venue, Ground Transportation, Catering, Printed Material, TTI-procured Ticket,
+  Interpretation Equipment, Equipment, Supplies, Other Services clearly follow RIMS. Interpretation / Translation Lists
+  follow RIMS but many individual linguists aren't in RIMS. Onsite Support (TTI staff names) and Visa Arrangement
+  (participants) look like Stipend — candidates to drop / own tab. Waiting on the user's PLS counterpart.
+- User: PLS Onsite Support List and Visa Arrangement List removed for now (not checked at all). Now 832 rows on 460
+  requests, 28 POCs; 3,456 of 4,689 exact; Stipend tab 332. A/P receipts are 630 of the 832 rows.

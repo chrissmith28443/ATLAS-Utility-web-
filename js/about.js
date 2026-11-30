@@ -13,6 +13,19 @@
 
 const ATLAS_CHANGELOG = [
   {
+    version: "2.9.50",
+    title: "Vendor Names: ATLAS vs. RIMS",
+    notes: [
+      "The RIMS export can now be dropped in the Dashboard drop box, with the UDQs or on its own.",
+      "Management: the vendor names check now compares every vendor name in ATLAS with RIMS, character for character. It covers Cost List vendors, Inventory List vendors (recommended and actual), Shipping Activity carriers / freight forwarders, every PLS service list's Vendor Name, and the A/P receipts.",
+      "Each name that doesn't match shows the RIMS name (or the closest one, to check), the RIMS status, and the request's TTI POC.",
+      "Pick a TTI POC to see or export just their list. The full export has a By TTI POC summary tab.",
+      "Stipend / Per Diem / Honoraria participants don't need to be in RIMS, so they're listed on their own tab.",
+      "RIMS names with extra spaces (at the start, at the end or doubled inside) are listed on their own tab, to fix in RIMS. ATLAS is checked against the name as it should read.",
+      "Dashboard drop box: IR and DTR now have separate chips.",
+    ],
+  },
+  {
     version: "2.9.49",
     title: "Over $200K report: same look as the hand-built report, PLS payment terms",
     notes: [

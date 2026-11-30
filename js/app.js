@@ -146,9 +146,10 @@ async function appMaybeDashboardUdq(file) {
     const wb = XLSX.read(buf, { type: "array", sheetRows: 1 });
     const head = udqMoveRequestIdLast(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: null }));
     svc = typeof pmIsPlsGrid === "function" && pmIsPlsGrid(head) ? "PLS"
-      : typeof mgIsApGrid === "function" && mgIsApGrid(head) ? "AP" : xtClassifyService(head);   // A/P export → Management
+      : typeof mgIsApGrid === "function" && mgIsApGrid(head) ? "AP"                               // A/P export → Management
+      : typeof mgIsRimsGrid === "function" && mgIsRimsGrid(head) ? "RIMS" : xtClassifyService(head);   // RIMS export → Management
     if (!svc || svc === "SRF") return false;
-    if (svc !== "PLS" && svc !== "AP") {
+    if (svc !== "PLS" && svc !== "AP" && svc !== "RIMS") {
       const grid = workbookToGrid(buf);
       let n = 0;
       for (let r = 2; r <= gridMaxRow(grid) && n < 2; r++) if (/^WMTR-/i.test(norm(gridCell(grid, r, 1)))) n++;

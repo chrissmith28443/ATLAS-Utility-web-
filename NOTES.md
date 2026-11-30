@@ -1167,3 +1167,26 @@ Arrived Warehouse or the warehouse actual date is filled.
   retries at most every PM_AUTO_PULL_MIN). JSON field names UNKNOWN: mgApJsonToGrid turns keys into words
   (RequestNumber -> "Request Number") to hit the export headers. Tested with simulated PascalCase JSON = same Paid to Date.
   OPEN: get a real A/P UDQ JSON sample once it exists and confirm the field names.
+## v2.9.50 (2026-11-30) — Vendor Names: ATLAS vs. RIMS
+- User: every vendor name in ATLAS must match RIMS exactly (character for character). RIMS export (RIMs Export.xlsx:
+  Approval Status, Company Name, Supplier Type, Country…; 5,543 companies) drops in the Dashboard drop box (mgRimsTake,
+  chip "RIMS"; session only). Replaces the old A/P-vs-ATLAS vendor card; the A/P "payment not counted" notes ride along.
+- Spots checked (mgVendorSpots, any titled section with these headers): vendor / vendor name / actual vendor /
+  recommended vendor / carrier / freight forwarder → PR + PMCT + WS Inventory List & Cost List, SRF Inventory List, Cost
+  List, Shipping Activity & History carrier, every PLS service list (Lodging, Venue, Ground Transportation, Catering,
+  Visa Arrangement, Stipend…), plus A/P receipt vendors. Nested sub-tables skipped (attachments, travelers, daily status
+  history, transshipments). PLS itinerary airline carriers NOT checked. Placeholders (N/A, TBD…) skipped.
+- Match: exact after trimming the RIMS name's ends (648 RIMS names have stray spaces) → OK; ATLAS value with stray
+  start/end space/tab → "Extra space or tab"; same ignoring capitals/punctuation → "Spelled differently"; else closest
+  RIMS name by shared rare words (score ≥ 0.5) shown "check it"; else "Not in RIMS".
+- 30 Nov data: 8,458 entries, 3,833 exact, 1,716 rows to fix on 591 requests, 29 TTI POCs. Noisy areas: Stipend list
+  (participant names, 332), SRF Inventory List vendors (manufacturers, 318), A/P receipts (630) — RIMS holds mostly
+  event suppliers; product vendors (Grainger, Zoro, Esco…) aren't in it. Asked the user whether to keep those.
+- Export "Vendor Names - ATLAS vs. RIMS_YYYY.MM.DD.xlsx" (":" can't be in a file name): sheet Vendor names (TTI POC,
+  email, request, service, status, where, ATLAS vendor, RIMS name, RIMS status, issue, lines) sorted by POC + sheet
+  By TTI POC. Pick a POC in the card → list + export just theirs (…_<POC>_date.xlsx).
+- Follow-up (user, same day): Stipend/Per Diem/Honoraria participants don't need to be in RIMS → own tab "Stipend
+  participants" (332). SRF Inventory vendors stay. RIMS names with extra spaces → own tab "RIMS extra spaces" (648: 634 end,
+  12 double inside, 1 start, 1 both); ATLAS is compared with the cleaned RIMS name (mgClean: whitespace collapsed + trimmed),
+  and the RIMS Name column shows the cleaned name. Now 1,384 rows on 571 requests, 28 POCs; 3,714 of 7,873 exact.
+- Drop box: IR and DTR chips split (were one "IR/DTR" chip); the IR / DTR metrics tab itself is still one tab.

@@ -15,15 +15,20 @@
    dropped by hand until A/P is a UDQ. Request numbers are matched with every
    space / tab removed. Within a request a payment goes to the vendor whose
    name matches best (shared words or initials, e.g. "VLG" = "Veterans
-   Logistics Group"); names that aren't spelled the same are listed on the
-   Vendor names check for fixing in ATLAS. Payments in another currency are
-   converted with the rate on that vendor's ATLAS line (Unburdened Rate (USD)
-   ÷ Vendor Rate).
+   Logistics Group"). Payments in another currency are converted with the
+   rate on that vendor's ATLAS line (Unburdened Rate (USD) ÷ Vendor Rate).
+
+   Vendor Names: ATLAS vs. RIMS (2.9.50) — every vendor name in the loaded
+   UDQs (Cost List, Inventory List, Shipping Activity carrier, every PLS
+   service list) and on the A/P receipts must match a RIMS Company Name
+   exactly. The RIMS export is dropped in the Dashboard drop box. Listed per
+   TTI POC so each POC can be sent their own requests to fix.
    ========================================================================= */
 
 const MG_BIG = 200000;
 const MgAp = { fileName: "", rows: null, status: "", err: false };
-const MgUi = { vendOpen: false };
+const MgRims = { fileName: "", names: null, idx: null, status: "" };
+const MgUi = { vendOpen: false, poc: "" };
 
 /* ---- small helpers ---- */
 function mgLowerMap(row) {                       // { lower-case header -> 1-based col }, first one wins
@@ -194,7 +199,7 @@ function mgApTake(grid, fileName) {
     if (!norm(req)) continue;
     rows.push({
       req: req.replace(/[\s ​]+/g, ""), key: mgReqKey(req),
-      vendor: mgCell(grid, r, H["vendor"]),
+      vendor: mgCell(grid, r, H["vendor"]), vendorRaw: gridCell(grid, r, H["vendor"]),
       amount: toFloat(gridCell(grid, r, H["receipt amount"])),
       cur: (mgCell(grid, r, H["currency"]) || "USD").toUpperCase(),
       status: mgCell(grid, r, H["payment notification status"]),
@@ -237,6 +242,205 @@ function mgApAutoPull() {
   const fresh = (t) => t && Date.now() - t < (typeof PM_AUTO_PULL_MIN !== "undefined" ? PM_AUTO_PULL_MIN : 10) * 60000;
   if ((MgAp.rows && !MgAp.at) || fresh(MgAp.at) || fresh(MgPull.tried)) return;
   mgPullAp();
+}
+
+/* -------------------------------------------------------------------------
+   RIMS — the approved-supplier list (RIMs Export.xlsx: Approval Status, Company
+   Name, Supplier Type…), dropped in the Dashboard drop box (2.9.50). Session only.
+   ------------------------------------------------------------------------- */
+function mgIsRimsGrid(grid) {
+  const H = mgLowerMap((grid || [])[0]);
+  return !!(H["company name"] && H["approval status"] && H["supplier type"]);
+}
+/** Load a RIMS export grid. Returns the number of names, 0 if it isn't one. */
+function mgRimsTake(grid, fileName) {
+  if (!mgIsRimsGrid(grid)) return 0;
+  const H = mgLowerMap(grid[0]);
+  const names = [];
+  for (let r = 2; r <= grid.length; r++) {
+    const name = gridCell(grid, r, H["company name"]);
+    if (name.trim()) names.push({ name, status: mgCell(grid, r, H["approval status"]), type: mgCell(grid, r, H["supplier type"]) });
+  }
+  MgRims.fileName = fileName || "RIMS export"; MgRims.names = names; MgRims.idx = null;
+  MgRims.status = `RIMS: ${MgRims.fileName} · ${names.length.toLocaleString()} companies.`;
+  _mgVCache = null;
+  return names.length || 1;
+}
+function mgRimsToks(s) { return mgNameNorm(s).split(" ").filter((w) => w && !MG_STOP.has(w)); }
+/** A name with no space / tab / line break at the start or end and single spaces inside — how RIMS names should read. */
+function mgClean(s) { return String(s).replace(/\s+/g, " ").trim(); }
+/** What's wrong with the spacing of a name ("" = nothing). */
+function mgSpaceIssue(s) {
+  const out = [];
+  if (/^\s/.test(s)) out.push("space at the start");
+  if (/\s$/.test(s)) out.push("space at the end");
+  const mid = s.trim();
+  if (/[\t\r\n]/.test(mid)) out.push("tab or line break inside");
+  else if (/\s{2,}|[^\S ]/.test(mid)) out.push("double space inside");
+  return out.length ? out.join(", ").replace(/^./, (c) => c.toUpperCase()) : "";
+}
+function mgRimsIndex() {
+  if (MgRims.idx) return MgRims.idx;
+  const exact = new Map(), loose = new Map(), tok = new Map(), df = new Map();
+  for (const e of MgRims.names) {
+    const t = e.clean = mgClean(e.name);   // ATLAS is compared with the name as RIMS should have it
+    if (!exact.has(t)) exact.set(t, e);
+    const k = mgNameNorm(e.name);
+    if (!loose.has(k)) loose.set(k, e);
+    e.toks = new Set(mgRimsToks(e.name));
+    for (const w of e.toks) { df.set(w, (df.get(w) || 0) + 1); if (!tok.has(w)) tok.set(w, []); tok.get(w).push(e); }
+  }
+  MgRims.idx = { exact, loose, tok, df, n: MgRims.names.length, memo: new Map() };
+  return MgRims.idx;
+}
+/** How an ATLAS vendor name compares with RIMS: { ok } or { e: RIMS entry | null, issue }.
+    RIMS names are compared as they should read (mgClean) — their own extra spaces are on the RIMS tab. */
+function mgRimsMatch(v) {
+  const I = mgRimsIndex();
+  if (I.memo.has(v)) return I.memo.get(v);
+  const t = mgClean(v);
+  let res;
+  if (I.exact.has(t)) res = t === v ? { ok: true, e: I.exact.get(t) } : { e: I.exact.get(t), issue: `Extra spaces — ${mgSpaceIssue(v).toLowerCase()}` };
+  else if (I.loose.has(mgNameNorm(v))) res = { e: I.loose.get(mgNameNorm(v)), issue: "Spelled differently from RIMS (capitals, punctuation or spacing)" };
+  else {
+    // Closest RIMS name by shared words — rare words count more ("Metechi" beats "Hotel").
+    const tv = new Set(mgRimsToks(v)), w = (x) => Math.log(I.n / (1 + (I.df.get(x) || 0)));
+    let best = null, bs = 0;
+    const seen = new Set();
+    for (const x of tv) for (const e of I.tok.get(x) || []) {
+      if (seen.has(e)) continue;
+      seen.add(e);
+      let inter = 0, uni = 0;
+      for (const y of tv) { uni += w(y); if (e.toks.has(y)) inter += w(y); }
+      for (const y of e.toks) if (!tv.has(y)) uni += w(y);
+      const s = uni ? inter / uni : 0;
+      if (s > bs) { bs = s; best = e; }
+    }
+    res = best && bs >= 0.5 ? { e: best, issue: "Not a RIMS name — closest RIMS name shown, check it" } : { e: null, issue: "Not in RIMS" };
+  }
+  I.memo.set(v, res);
+  return res;
+}
+
+/* Every vendor name in a UDQ grid: [{ rec:{ id, svc, poc, email, status }, where, vendor (as typed) }].
+   Vendor columns in any titled section (Cost List, Inventory List, Shipping Activity &
+   History, every PLS service list…). Nested sub-tables (attachments, travelers, daily
+   status history, transshipments) are skipped. Airline carriers on PLS itineraries aren't vendors. */
+const MG_VEND_COLS = ["vendor", "vendor name", "actual vendor", "recommended vendor", "carrier / freight forwarder"];
+const MG_NESTED = /^(attachments?|attachment list|travelers|daily status history|transshipments)$/i;
+function mgVendorSpots(grid, svc) {
+  if (!grid || !grid.length) return [];
+  const H = mgLowerMap(grid[0]);
+  const isPls = svc === "PLS";
+  const idRe = isPls ? /^PLS-\d/i : /^WMTR-\d/i;
+  const idC = mgPick(H, isPls ? ["pls number"] : ["wmtr number"]) || 1;
+  const out = [];
+  let rec = null, sec = null, nest = 0;
+  for (let r = 2; r <= grid.length; r++) {
+    const row = grid[r - 1] || [];
+    const id = mgCell(grid, r, idC);
+    if (idRe.test(id)) {
+      sec = null; nest = 0;
+      rec = !isPls && typeof xtServiceTag === "function" && xtServiceTag(id) !== svc ? null    // stale cross-listings
+        : { id, svc, poc: mgCell(grid, r, H["tti poc name"]), email: mgCell(grid, r, H["tti poc email"]), status: mgCell(grid, r, H["status"]) };
+      continue;
+    }
+    if (!rec) continue;
+    const filled = [];
+    row.forEach((c, i) => { if (c != null && String(c).trim() !== "") filled.push(i); });
+    if (!filled.length) continue;
+    if (filled.length === 1 && filled[0] === 1 && !/^[\d.,\s]+$/.test(norm(row[1]))) {      // section title in col B
+      const hdr = grid[r] || [];
+      sec = { title: norm(row[1]), cols: [] };
+      hdr.forEach((h, i) => { if (MG_VEND_COLS.indexOf(normKey(h)) !== -1) sec.cols.push({ c: i + 1, label: norm(h) }); });
+      nest = 0; r++;
+      continue;
+    }
+    if (filled.length === 1 && filled[0] >= 2 && MG_NESTED.test(norm(row[filled[0]]))) {   // nested sub-table: skip it
+      const hdr = grid[r] || [];
+      nest = 0;
+      hdr.forEach((h, i) => { if (h != null && String(h).trim() !== "") nest = i; });
+      r++;
+      continue;
+    }
+    if (nest && filled[filled.length - 1] <= nest) continue;
+    nest = 0;
+    if (!sec || !sec.cols.length) continue;
+    for (const { c, label } of sec.cols) {
+      const v = gridCell(grid, r, c);
+      if (v.trim() && !PLACEHOLDER_VALUES.has(norm(v).toUpperCase())) out.push({ rec, where: `${sec.title} › ${label}`, vendor: v });
+    }
+  }
+  return out;
+}
+
+/* The Vendor Names: ATLAS vs. RIMS list — one row per request + place + name that
+   isn't exactly a RIMS name, sorted by TTI POC then request. */
+let _mgVCache = null;
+function mgVendorModel() {
+  const m = mgModel();
+  const X = typeof XTree !== "undefined" ? XTree.slots : {};
+  const grids = [[m.src.pr, "PR"], [X.PMCT && X.PMCT.grid, "PMCT"], [X.WS && X.WS.grid, "WS"], [m.src.srf, "SRF"], [m.src.pls, "PLS"]];
+  const keys = grids.map((g) => g[0]).concat([MgAp.rows, MgRims.names]);
+  if (_mgVCache && _mgVCache.keys.every((k, i) => k === keys[i])) return _mgVCache.v;
+  const v = { rows: [], spots: 0, ok: 0, pocs: [], loaded: grids.filter((g) => g[0]).map((g) => g[1]) };
+  if (!MgRims.names) { _mgVCache = { keys, v }; return v; }
+  const spots = [];
+  const recByKey = new Map();
+  for (const [grid, svc] of grids) {
+    for (const s of mgVendorSpots(grid, svc)) { spots.push(s); recByKey.set(mgReqKey(s.rec.id), s.rec); }
+  }
+  // A/P receipts: same check; POC from the request in the UDQs. Payments the Over $200K
+  // report couldn't place on a vendor say so.
+  const apNote = new Map();
+  for (const c of m.checks) {
+    const note = c.issue.split("; ").filter((x) => /not counted/.test(x)).join("; ");
+    if (note) apNote.set(`${c.id}|${c.apVendor}`, note);
+  }
+  for (const p of MgAp.rows || []) {
+    const raw = p.vendorRaw != null ? p.vendorRaw : p.vendor;
+    if (!raw.trim()) continue;
+    const rec = recByKey.get(p.key) || { id: p.req, svc: (p.key.match(/^[A-Z]+/) || [""])[0], poc: "", email: "", status: "" };
+    spots.push({ rec, where: "A/P receipt › Vendor", vendor: raw, ap: p });
+  }
+  // Stipend / Per Diem / Honoraria participants don't need to be in RIMS — their own tab (user, 2.9.50).
+  const isStipend = (s) => /^stipend/i.test(s.where);
+  v.spots = spots.filter((s) => !isStipend(s)).length;
+  const grouped = new Map();
+  for (const s of spots) {
+    const res = mgRimsMatch(s.vendor);
+    if (res.ok) { if (!isStipend(s)) v.ok++; continue; }
+    const k = `${s.rec.id}|${s.where}|${s.vendor}`;
+    let g = grouped.get(k);
+    if (!g) {
+      let issue = res.issue;
+      const note = s.ap && apNote.get(`${s.rec.id}|${s.ap.vendor}`);
+      if (note) issue += `. Over $200K report: ${note}`;
+      g = { poc: s.rec.poc, email: s.rec.email, id: s.rec.id, svc: s.rec.svc, status: s.rec.status, where: s.where, vendor: s.vendor,
+        rims: res.e ? res.e.clean : "", rimsStatus: res.e ? res.e.status : "", issue, n: 0, stipend: isStipend(s) };
+      grouped.set(k, g);
+    }
+    g.n++;
+  }
+  const byPoc = (a, b) => (!a.poc - !b.poc) || a.poc.localeCompare(b.poc) || a.id.localeCompare(b.id) || a.where.localeCompare(b.where) || a.vendor.localeCompare(b.vendor);
+  const all = Array.from(grouped.values()).sort(byPoc);
+  v.rows = all.filter((r) => !r.stipend);
+  v.stipend = all.filter((r) => r.stipend);
+  // RIMS's own names with extra spaces (fix in RIMS).
+  mgRimsIndex();
+  v.rimsFix = MgRims.names.filter((e) => e.name !== e.clean).map((e) => ({ name: e.name, clean: e.clean, status: e.status, type: e.type, issue: mgSpaceIssue(e.name) }))
+    .sort((a, b) => a.clean.localeCompare(b.clean));
+  const pm = new Map();
+  for (const r of v.rows) {
+    const k = r.poc || "";
+    if (!pm.has(k)) pm.set(k, { poc: k, email: r.email, reqs: new Set(), n: 0 });
+    const p = pm.get(k);
+    p.reqs.add(r.id); p.n++;
+    if (!p.email && r.email) p.email = r.email;
+  }
+  v.pocs = Array.from(pm.values()).sort((a, b) => (!a.poc - !b.poc) || a.poc.localeCompare(b.poc));
+  _mgVCache = { keys, v };
+  return v;
 }
 
 /* -------------------------------------------------------------------------
@@ -470,13 +674,25 @@ async function mgDownloadReport(m) {
   pmrDownloadXlsxB64(b64, name);
   return name;
 }
-async function mgDownloadChecks(m) {
-  const head = ["Request ID", "Service", "A/P vendor", "ATLAS vendor (Cost List)", "Payments", "Amount paid", "Currency", "Last pay date", "Issue"];
-  const rows = m.checks.map((c) => [c.id, c.svc, c.apVendor, c.atlas, c.n, { v: Math.round(c.amount * 100) / 100, s: MG_ST.num }, c.cur,
-    { v: mgSerial(c.payDate), s: MG_ST.date }, c.issue]);
-  const b64 = await mgXlsxB64([{ name: "Vendor names", table: "Vendor_names", head, widths: [25.15, 9.54, 45.69, 45.69, 10.5, 14, 10.5, 14.5, 90], rows }]);
-  const name = `Vendor Name Check_${fileStamp()}.xlsx`;
-  pmrDownloadXlsxB64(b64, name);
+/** Vendor Names: ATLAS vs. RIMS workbook — every row, or one TTI POC's ("" = no POC on the request). */
+async function mgDownloadVendors(v, poc) {
+  const one = poc != null;
+  const mine = (list) => (one ? list.filter((r) => r.poc === poc) : list);
+  const head = ["TTI POC", "TTI POC Email", "Request ID", "Service", "Status", "Where in ATLAS", "Vendor in ATLAS", "RIMS Name", "RIMS Status", "Issue", "Lines"];
+  const widths = [22, 30, 25.15, 9.54, 25, 38, 45.69, 45.69, 13, 70, 7.92];
+  const line = (r) => [r.poc || "(no TTI POC)", r.email, r.id, r.svc, r.status, r.where, r.vendor, r.rims, r.rimsStatus, r.issue, r.n];
+  const sheets = [{ name: "Vendor names", table: "Vendor_names", head, widths, rows: mine(v.rows).map(line) }];
+  const stip = mine(v.stipend);
+  if (stip.length) sheets.push({ name: "Stipend participants", table: "Stipend_participants", head, widths, rows: stip.map(line) });
+  if (!one) {
+    sheets.push({ name: "RIMS extra spaces", table: "RIMS_extra_spaces", head: ["Company Name in RIMS (as entered)", "Should be", "What's wrong", "Approval Status", "Supplier Type"],
+      widths: [50, 50, 34, 16, 30], rows: v.rimsFix.map((e) => [e.name, e.clean, e.issue, e.status, e.type]) });
+    sheets.push({ name: "By TTI POC", table: "By_TTI_POC", head: ["TTI POC", "TTI POC Email", "Requests", "Names to fix"], widths: [28, 36, 11, 14],
+      rows: v.pocs.map((p) => [p.poc || "(no TTI POC)", p.email, p.reqs.size, p.n]) });
+  }
+  const who = one ? `_${(poc || "No TTI POC").replace(/[\\/:*?"<>|]+/g, " ").trim()}` : "";
+  const name = `Vendor Names - ATLAS vs. RIMS${who}_${mgFileDate()}.xlsx`;
+  pmrDownloadXlsxB64(await mgXlsxB64(sheets), name);
   return name;
 }
 
@@ -499,7 +715,7 @@ function renderMgmtWorkspace(container) {
   const root = el(`<div class="copx pmx"><style>${typeof COPX_CSS !== "undefined" ? COPX_CSS : ""}${PMX_CSS}${MG_CSS}</style></div>`);
   container.appendChild(root);
   root.appendChild(mgReportCard());
-  if (MgAp.rows) root.appendChild(mgCheckCard());
+  root.appendChild(mgVendorCard());
   root.appendChild(mgSlideCard());
   pmWireTips(root);
   mgApAutoPull();
@@ -532,24 +748,51 @@ function mgReportCard() {
   return card;
 }
 
-function mgCheckCard() {
-  const m = mgModel();
-  const n = m.checks.length;
+const MG_VEND_INFO = `<b>Vendor Names: ATLAS vs. RIMS</b><br>Every vendor name in ATLAS must match a RIMS Company Name exactly, character for character.<br>Checked: Cost List vendor, Inventory List vendor / recommended / actual vendor, Shipping Activity carrier / freight forwarder, every PLS service list's Vendor Name, and the A/P receipts' vendor. Airline carriers on PLS itineraries aren't checked.<br>Stipend / Per Diem / Honoraria participants don't need to be in RIMS — they're on their own tab. RIMS names are compared as they should read (no extra spaces); the RIMS names that do have extra spaces are on their own tab, to fix in RIMS.<br><b>Closest RIMS name</b> is a suggestion — check it before changing ATLAS.`;
+const MG_LIST_MAX = 400;
+function mgVendorCard() {
+  const v = mgVendorModel();
   const card = el(`<section class="copx-card">
-    <div class="copx-hd"><h2>Vendor names: A/P vs ATLAS</h2>
-      <span class="n" title="Paid A/P receipts whose vendor name isn't the same as the vendor on the request's Cost List / PLS line in ATLAS (capitals and punctuation ignored)">${n ? `${n} name${n === 1 ? "" : "s"} to fix (${m.checkPays} payment${m.checkPays === 1 ? "" : "s"})` : "Every paid receipt matches its ATLAS vendor"}</span>
-      ${n ? `<div class="acts"><button class="copx-btn" id="mgVShow" type="button">${MgUi.vendOpen ? "Hide list" : "Show list"}</button>
-        <button class="copx-btn" id="mgVDl" type="button">Export to Excel</button></div>` : ""}</div>
+    <div class="copx-hd"><h2>Vendor Names: ATLAS vs. RIMS${pmInfo(MG_VEND_INFO)}</h2></div>
     <div class="copx-rule"></div></section>`);
-  if (!n) return card;
-  if (MgUi.vendOpen) {
-    const d = (x) => x ? pmFmt(x, true) : "";
-    card.appendChild(el(`<div class="pmx-wrap"><table class="pmx-tbl mg-tbl"><thead><tr><th>Request</th><th>A/P vendor</th><th>ATLAS vendor</th><th class="num">Paid</th><th>Last paid</th><th>Issue</th></tr></thead><tbody>
-      ${m.checks.map((c) => `<tr><td class="w">${esc(c.id)}</td><td>${esc(c.apVendor)}</td><td>${esc(c.atlas)}</td><td class="num">${esc(mgMoneyTxt(c.amount, c.cur))}${c.n > 1 ? ` <span style="color:var(--ax-muted)">(${c.n})</span>` : ""}</td><td>${esc(d(c.payDate))}</td><td>${esc(c.issue)}</td></tr>`).join("")}
-    </tbody></table></div>`));
+  if (!MgRims.names) {
+    card.appendChild(el(`<p class="copx-msg">Drop the RIMS export in the box above (with the UDQs or on its own) to check every vendor name in ATLAS against RIMS.</p>`));
+    return card;
   }
+  if (!v.loaded.length && !MgAp.rows) {
+    card.appendChild(el(`<p class="copx-msg">${esc(MgRims.status)} Needs the UDQs too — inside ATLAS they pull when the Dashboard opens; elsewhere drop the exports in the box above.</p>`));
+    return card;
+  }
+  if (MgUi.poc && !v.pocs.some((p) => p.poc === MgUi.poc)) MgUi.poc = "";
+  const reqs = new Set(v.rows.map((r) => r.id)).size;
+  const pocOpts = v.pocs.map((p) => `<option value="${esc(p.poc || "__none__")}" ${(p.poc || "__none__") === MgUi.poc ? "selected" : ""}>${esc(p.poc || "(no TTI POC)")} — ${p.n} on ${p.reqs.size} request${p.reqs.size === 1 ? "" : "s"}</option>`).join("");
+  const body = el(`<div>
+    <div class="mg-sum"><span><b>${v.rows.length.toLocaleString()}</b> names to fix on <b>${reqs.toLocaleString()}</b> requests · ${v.pocs.length} TTI POCs</span>
+      <span>${v.ok.toLocaleString()} of ${v.spots.toLocaleString()} vendor entries match RIMS exactly</span></div>
+    <div class="mg-sum" style="font-size:12.5px;color:var(--ax-muted)"><span>Own tabs in the export: ${v.stipend.length.toLocaleString()} Stipend / Per Diem participant names (don't need to be in RIMS) · ${v.rimsFix.length.toLocaleString()} RIMS names with extra spaces (fix in RIMS)</span></div>
+    ${v.rows.length ? `<div class="mg-src" style="align-items:center">
+      <label style="font-size:12.5px">TTI POC <select id="mgPoc" class="copx-sel"><option value="">All TTI POCs</option>${pocOpts}</select></label>
+      <button class="copx-btn" id="mgVShow" type="button">${MgUi.vendOpen ? "Hide list" : "Show list"}</button>
+      <button class="copx-btn green" id="mgVDl" type="button">${MgUi.poc ? "Export this POC's list" : "Export to Excel"}</button></div>` : ""}
+    <div class="pmx-status" id="mgVStatus">${esc(MgRims.status)} Checked: ${esc(v.loaded.concat(MgAp.rows ? ["A/P"] : []).join(", "))}.</div></div>`);
+  card.appendChild(body);
+  if (!v.rows.length) return card;
+  const sel = MgUi.poc ? (MgUi.poc === "__none__" ? "" : MgUi.poc) : null;
+  if (MgUi.vendOpen) {
+    const rows = sel == null ? v.rows : v.rows.filter((r) => r.poc === sel);
+    const shown = rows.slice(0, MG_LIST_MAX);
+    card.appendChild(el(`<div class="pmx-wrap"><table class="pmx-tbl mg-tbl"><thead><tr><th>TTI POC</th><th>Request</th><th>Where</th><th>Vendor in ATLAS</th><th>RIMS name</th><th>Issue</th></tr></thead><tbody>
+      ${shown.map((r) => `<tr><td>${esc(r.poc || "—")}</td><td class="w">${esc(r.id)}</td><td>${esc(r.where)}</td><td>${esc(r.vendor)}${r.n > 1 ? ` <span style="color:var(--ax-muted)">(${r.n})</span>` : ""}</td><td>${esc(r.rims)}</td><td>${esc(r.issue)}</td></tr>`).join("")}
+    </tbody></table></div>`));
+    if (rows.length > shown.length) card.appendChild(el(`<p class="copx-msg">Showing the first ${MG_LIST_MAX} of ${rows.length.toLocaleString()} — export to Excel for all of them.</p>`));
+  }
+  card.querySelector("#mgPoc").addEventListener("change", (e) => { MgUi.poc = e.target.value; renderWorkspace(); });
   card.querySelector("#mgVShow").addEventListener("click", () => { MgUi.vendOpen = !MgUi.vendOpen; renderWorkspace(); });
-  card.querySelector("#mgVDl").addEventListener("click", () => mgDownloadChecks(mgModel()).catch((e) => console.error(e)));
+  card.querySelector("#mgVDl").addEventListener("click", async () => {
+    const st = card.querySelector("#mgVStatus");
+    try { st.className = "pmx-status"; st.textContent = `Downloaded ${await mgDownloadVendors(mgVendorModel(), sel)}`; }
+    catch (e) { console.error(e); st.className = "pmx-status err"; st.textContent = e.message || String(e); }
+  });
   return card;
 }
 

@@ -13,6 +13,17 @@
 
 const ATLAS_CHANGELOG = [
   {
+    version: "2.9.45",
+    title: "One date filter on Metrics; QC relief code; DTRA-Only comments no longer read",
+    notes: [
+      "DTRA-Only Import/Export Comments is no longer read. A note there no longer flags a request on Manually-entered Metrics or turns its hits purple on the Christmas Tree. Relief goes in Shipping Team Notes as a [RELIEF: CODE] tag. A note in Revision Number and [MISS: CODE] tags still flag a request as before.",
+      "Metrics: the Shipping Metrics title is a plain line again. It had picked up a box outline, and the SRF record count sat on a dark pill that made it hard to read.",
+      "Metrics: Shipping docs (Required Attachments) no longer has its own Fiscal year / Period picker. It follows the reporting window at the top of the page, like every other section, and updates when you change it.",
+      "New relief code QC: type [RELIEF: QC] and the reason in Shipping Team Notes when a request was rejected in review by mistake. The \"QC — rejected in or after review\" hit then shows Relieved, and the QC metric scores it as a pass. It's in the Relief codes list for one-click copy.",
+      "Metrics: the data-quality gaps block now lists which requests are missing each field (NLT, mode, destination, program, or an unrecognized mode) with their delivery date, so you can fix them in ATLAS without opening PMR. Acknowledged gaps stay hidden.",
+    ],
+  },
+  {
     version: "2.9.44",
     title: "Cancelled requests aren't flagged in the Closed audit",
     notes: [

@@ -528,12 +528,13 @@ function xtLastActivityDate(grid, rr, rEnd, service) {
 }
 
 /** Manually-entered metric note for one WMTR. Reviewers flag a bust the utility
-    can't detect (e.g. a lost package) by typing a note in either repurposed
-    field: "DTRA-Only Import/Export Comments" (locked after compliance review) or
-    "Revision Number". Placeholder text ("N/A", "-", …) doesn't count. When both
-    hold a note, they're joined. Returns "" when the WMTR isn't flagged. */
-function xtManualMetricNote(dtraComments, revisionNumber) {
-  return [dtraComments, revisionNumber].filter(hasRealValue).map(norm).join(" · ");
+    can't detect (e.g. a lost package) by typing a note in the repurposed
+    "Revision Number" field. Placeholder text ("N/A", "-", …) doesn't count.
+    Returns "" when the WMTR isn't flagged. "DTRA-Only Import/Export Comments"
+    is no longer read (2.9.45, user): relief goes in Shipping Team Notes as a
+    [RELIEF: CODE] tag. The parameter stays so the call sites don't change. */
+function xtManualMetricNote(dtraComments, revisionNumber) {   // eslint-disable-line no-unused-vars
+  return [revisionNumber].filter(hasRealValue).map(norm).join(" · ");
 }
 
 /** Extract every WMTR record from one service grid. */

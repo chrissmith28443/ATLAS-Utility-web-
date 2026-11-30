@@ -1856,3 +1856,8 @@ body.theme-dark[data-scheme="beige"] .topbar{ --hdr-ink:#ffffff; }
 .ui2 .btn.steel{ background:color-mix(in srgb, var(--sch, #2f496f) 76%, #ffffff); color:#fff; border-color:transparent; }
 .ui2 .btn.steel:hover{ background:color-mix(in srgb, var(--sch, #2f496f) 90%, #ffffff); }
 body.theme-dark .ui2 .btn.steel{ background:color-mix(in srgb, var(--sch, #2f496f) 70%, #ffffff); }
+
+/* 2.9.45: the Metrics title stays a plain line. The 2.9.13 request-bar colours (box border, scheme-coloured
+   left edge, solid badge) were leaking onto it: an outlined box and a steel count on a navy pill. */
+body.cop-quiet .manifest.mx-manifest{ background:transparent; border:0; }
+body.cop-quiet .manifest.mx-manifest .badge{ background:none; color:var(--steel); }

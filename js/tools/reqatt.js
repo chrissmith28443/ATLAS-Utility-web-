@@ -415,13 +415,17 @@ function reqattStamp() {
    Workspace UI
    ========================================================================= */
 
-const ReqAttUi = { result: null, start: "", end: "", showCats: false, ignoreOpen: false };
+const ReqAttUi = { result: null, start: "", end: "", showCats: false, ignoreOpen: false, windowFn: null };
 const REQATT_COLUMNS = ["WMTR Number", "Shipment Type", "Delivery Date", "Missing Documents"];
 
-function renderReqattWorkspace(container) {
+/* opts.windowFn (Metrics tab): () => { start, end } — the page's own reporting
+   window drives the check, so this window's FY / Period / Run controls are hidden. */
+function renderReqattWorkspace(container, opts) {
   if (AppState.udqType === "srf") return renderReqattSrf(container);
 
   ReqAttUi.result = null; ReqAttUi.showCats = false;
+  ReqAttUi.windowFn = (opts && opts.windowFn) || null;
+  const shared = !!ReqAttUi.windowFn;
 
   const thisYear = new Date().getFullYear();
   const years = [];
@@ -434,7 +438,7 @@ function renderReqattWorkspace(container) {
       <header><h2>Required Attachments</h2><span class="count" id="raBadge">Metrics UDQ</span></header>
       <div class="body">
         <div class="note">
-          Checks every <strong>delivered</strong> SRF whose Delivery Date falls in the selected fiscal period for the
+          Checks every <strong>delivered</strong> SRF whose Delivery Date falls in the ${shared ? "reporting window at the top of the page" : "selected fiscal period"} for the
           attachments its shipment category requires. Category is derived from Country of Origin and Country of
           Destination (US→foreign = Export, foreign→US = Import, foreign→foreign = F2F, same country = Domestic).
           Hand Carry shipments are skipped. Couriers (FedEx, UPS, DHL, USPS) require only AWB/BoL + POD (full
@@ -442,13 +446,13 @@ function renderReqattWorkspace(container) {
           <strong>missing</strong> one or more required documents.
         </div>
 
-        <div class="pmr-quick">
+        <div class="pmr-quick"${shared ? ` style="display:none;"` : ""}>
           <label class="pmr-qlabel">Quick window</label>
           <div class="btnrow"><button class="btn ghost" id="raAllTime">All Time</button></div>
           <div class="hint">"All Time" checks every delivered WMTR in the UDQ, ignoring the fiscal period.</div>
         </div>
 
-        <div class="pmr-window">
+        <div class="pmr-window"${shared ? ` style="display:none;"` : ""}>
           <div class="field">
             <label for="raFy">Fiscal year</label>
             <select id="raFy" data-fc-skip>${yearOpts}</select>
@@ -507,9 +511,15 @@ function renderReqattWorkspace(container) {
 }
 
 function runReqatt() {
-  const fy = Number(document.getElementById("raFy").value);
-  const period = document.getElementById("raPeriod").value;
-  const win = reqattPeriodDates(fy, period);   // [start,end] or null for Show All
+  let win;                                      // [start,end] or null for Show All
+  if (ReqAttUi.windowFn) {
+    const w = ReqAttUi.windowFn() || {};
+    win = (w.start && w.end) ? [w.start, w.end] : null;
+  } else {
+    const fy = Number(document.getElementById("raFy").value);
+    const period = document.getElementById("raPeriod").value;
+    win = reqattPeriodDates(fy, period);
+  }
   const start = win ? win[0] : null;
   const end = win ? win[1] : null;
   ReqAttUi.start = start; ReqAttUi.end = end; ReqAttUi.showCats = false;

@@ -6,22 +6,22 @@
    ========================================================================= */
 // Renamed for the security fix: activate deletes every older cache, which also
 // removes any ATLAS API responses an earlier version had stored.
-const CACHE = "atlas-cache-v2.9.44-cancelled-not-flagged";
+const CACHE = "atlas-cache-v2.9.45-dq-gap-list";
 const SCOPE_PATH = new URL(self.registration.scope).pathname;   // e.g. "/_acf/"
 const RUNTIME_HOSTS = ["cdn.sheetjs.com", "cdnjs.cloudflare.com", "cdn.jsdelivr.net", "fonts.googleapis.com", "fonts.gstatic.com"];
 const APP_SHELL = [
   "./", "./index.html", "manifest.webmanifest",
   "icons/icon-192.png", "icons/icon-512.png", "icons/icon-512-maskable.png", "icons/apple-touch-icon.png", "icons/favicon-32.png", "icons/atlas-logo.png?v=62",
-  "css/app.css?v=109",
+  "css/app.css?v=110",
   "js/vendor/xlsx.full.min.js", "js/vendor/jszip.min.js", "js/vendor/pdf-lib.min.js", "js/vendor/pptxgen.min.js",
   "js/app.js?v=132",
   "js/assets.js?v=64",
-  "js/about.js?v=232",
+  "js/about.js?v=233",
   "js/a11y.js?v=61",
   "js/backup.js?v=71",
-  "js/constants.js?v=223",
+  "js/constants.js?v=224",
   "js/dangerous_goods.js?v=69",
-  "js/metrics_dashboard.js?v=102",
+  "js/metrics_dashboard.js?v=103",
   "js/pwa.js?v=63",
   "js/audit.js?v=62",
   "js/formcache.js?v=65",
@@ -58,7 +58,7 @@ const APP_SHELL = [
   "js/tools/po.js?v=66",
   "js/tools/propo.js?v=64",
   "js/tools/po_pdf.js?v=64",
-  "js/tools/reqatt.js?v=65",
+  "js/tools/reqatt.js?v=66",
   "js/tools/rfq.js?v=65",
   "js/tools/rfq_template.js?v=72",
   "js/data/history_index.js?v=67",
@@ -68,9 +68,9 @@ const APP_SHELL = [
   "js/tools/topdocs.js?v=61",
   "js/tools/topdocs_template.js?v=61",
   "js/tools/validate.js?v=71",
-  "js/tools/xmastree.js?v=50",
+  "js/tools/xmastree.js?v=51",
   "js/tools/record_audit.js?v=4",
-  "js/tools/cop.js?v=63",
+  "js/tools/cop.js?v=64",
   "js/tools/pmdash.js?v=24",
   "js/tools/invconv.js?v=4",
   "js/tools/invgen.js?v=3",

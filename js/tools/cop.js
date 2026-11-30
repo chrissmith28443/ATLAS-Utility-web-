@@ -514,9 +514,10 @@ const COP_RELIEF_CODES = [
   ["COST",  "Cost more than 10% over the approved amount",  ["variance_est", "variance_rev"]],
   ["DOCS",  "Required shipping documents",                  ["docs"]],
   ["MARAD", "MARAD report (sealift)",                       ["cop.marad"]],
-  ["ALL",   "Every check on this shipment",                 ["*"]],
+  ["QC",    "QC — rejected in or after review (e.g. rejected by mistake)", ["rejected"]],
+  ["ALL",  "Every check on this shipment",                 ["*"]],
 ];
-const COP_RELIEF_ALIAS = { AES: "EEI", ITN: "EEI", DOC: "DOCS", DOCUMENTS: "DOCS", DELIVERY: "RDD", UPDATE: "DAILY", UPDATES: "DAILY", "*": "ALL" };
+const COP_RELIEF_ALIAS = { AES: "EEI", ITN: "EEI", DOC: "DOCS", DOCUMENTS: "DOCS", DELIVERY: "RDD", UPDATE: "DAILY", UPDATES: "DAILY", REJECT: "QC", REJECTED: "QC", REJECTION: "QC", "*": "ALL" };
 const COP_RELIEF_RE = /\[\s*RELIEF\s*[:\-–—]?\s*([^\]]*)\]\s*([^\[]*)/gi;
 /** Shipping Team Notes text -> { list: [{code, reason, keys}], unknown: [codes not recognised] }. */
 function copParseRelief(text) {

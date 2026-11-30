@@ -965,7 +965,7 @@ function mxsLegacyRows(res) {
   const rows = legacy.fails.map((row) => ({ id: _mxIdOf(row.wmtr_full), date: _mxDeliveredDmy(row), text: legacy.def ? legacy.def.failReason(row) : "" }));
   return { n: rows.length, html: `<details class="mxs-row" data-m="1"><summary>
       <span class="copx-dot red"></span>
-      <span class="mxs-nm">Other manual flags ${mxsHelp("Other manual flags", "A note in the DTRA-Only Import/Export Comments or Revision Number field flags a delivered WMTR. Use <code>[MISS: CODE]</code> tags in Shipping Team Notes for new flags.")}</span>
+      <span class="mxs-nm">Other manual flags ${mxsHelp("Other manual flags", "A note in the Revision Number field flags a delivered WMTR. Use <code>[MISS: CODE]</code> tags in Shipping Team Notes for new flags.")}</span>
       <span class="mxs-score"></span><span class="mxs-miss"><span class="copx-pill r">${rows.length} flagged</span></span><span class="mxs-watch"></span><span class="mxs-chev" aria-hidden="true">›</span></summary>
       <div class="mxs-body">${mxsList("Flagged — delivered", rows, (x) => `<tr><td class="id">${esc(x.id)}</td><td class="dt">${esc(x.date)}</td><td colspan="2">${esc(x.text)}</td></tr>`)}</div></details>` };
 }
@@ -2292,9 +2292,9 @@ function renderMetricsDashboard(dash) {
   const hCancelled = mkHost("mxHostCancelled");   gInfo.appendChild(hCancelled);
   const hConsol    = mkHost("mxHostConsol");      gInfo.appendChild(hConsol);
 
-  // Window-independent sections, rendered once. Shipping docs embeds the full
-  // Required Attachments window (its own period picker), which is why it moved
-  // out of the left menu — this IS that tool, now living in the Metrics list.
+  // Rendered once. Shipping docs embeds the full Required Attachments window
+  // (it follows the reporting window; repaint() re-runs it), which is why it
+  // moved out of the left menu — this IS that tool, now living in the Metrics list.
   mxRenderDocsSection(hDocs);
   mxRenderConsolSection(hConsol);
 
@@ -2336,6 +2336,10 @@ function renderMetricsDashboard(dash) {
     fill(document.getElementById("mxHostTracking"), (h) => mxRenderTrackingSection(h, detail));
     fill(document.getElementById("mxHostCost"),     (h) => mxRenderCostSection(h, detail));
     fill(document.getElementById("mxHostManual"),   (h) => mxRenderManualSection(h));
+    // Shipping docs keeps its open lists, so it's re-run in place on the new window.
+    if (document.querySelector("#mxsec-docs #raSummary") && typeof runReqatt === "function") {
+      try { runReqatt(); } catch (e) { /* keep other sections alive */ }
+    }
 
     // Group B — reference & detail (info-card order). Consolidated is window-
     // independent and already rendered once above.
@@ -2546,7 +2550,7 @@ function mxRenderManualMetricBox(dash) {
         <span class="count">${flagged.length} flagged${ackNote}</span>
       </header>
       <div class="body">
-        <div class="statusline">These WMTRs were manually flagged (a note in the DTRA-Only Import/Export Comments or Revision Number field) as busting a metric the utility can't detect on its own. “×” acknowledges &amp; hides a flag.</div>
+        <div class="statusline">These WMTRs were manually flagged (a note in the Revision Number field) as busting a metric the utility can't detect on its own. “×” acknowledges &amp; hides a flag.</div>
         <div class="mx-manuallist" style="margin-top:6px;">${rows}</div>
       </div>
     </div>`);
@@ -3018,14 +3022,26 @@ function mxRenderDataQualityStrip(host, precomputed, precomputedErr) {
     r.missing_dest_count + r.missing_program_count;
   const issues = aNlt + aMode + aUnk + aDest + aProg;   // actionable (non-acknowledged)
   const ackedDq = issuesTrue - issues;
+  // Which requests each gap is on (acknowledged ones left out), so it can be fixed in ATLAS.
+  const _dqWho = [["nlt", "Missing NLT"], ["mode", "Missing mode"], ["unknown_mode", "Unknown mode"],
+    ["dest", "Missing destination"], ["program", "Missing program"]].map(([cat, label]) => {
+    const rows = _dqRows[cat].filter((row) => typeof pmrmxIsIgnored !== "function" || !pmrmxIsIgnored(row[0], cat));
+    if (!rows.length) return "";
+    const ids = rows.map((row) => {
+      const iso = row[row.length - 1];
+      const extra = cat === "unknown_mode" && row[1] ? ` “${esc(row[1])}”` : "";
+      return `<strong>${esc(row[0])}</strong>${extra}${iso ? ` (delivered ${esc(mxIsoToDmy(iso))})` : ""}`;
+    }).join(", ");
+    return `<li>${label}: ${ids}</li>`;
+  }).join("");
   if (issues > 0) {
     host.appendChild(el(`
       <div class="panel mx-dq mx-dq-warn"><div class="body">
         <div class="statusline">${issues} delivered record${issues === 1 ? "" : "s"} have data-quality gaps
         (missing NLT ${aNlt} · missing mode ${aMode} · unknown mode ${aUnk}
         · missing destination ${aDest} · missing program ${aProg})${ackedDq ? ` · ${ackedDq} acknowledged &amp; hidden` : ""}.
-        These stay in the delivered total but drop out of the affected breakdown. Open the
-        <strong>PMR</strong> tool for the per-record list and fixes.</div>
+        These stay in the delivered total but drop out of the affected breakdown. Fix them in ATLAS:</div>
+        <ul class="hint" style="margin:6px 0 0;padding-left:20px;">${_dqWho}</ul>
       </div></div>`));
   } else if (ackedDq > 0) {
     host.appendChild(el(`
@@ -3218,16 +3234,16 @@ function mxRenderCostSection(host, detail) {
 }
 
 /* ---- Metric-group section 4: Shipping docs (embedded Required Attachments) ----
-   The full Required Attachments window, moved here from the left menu. It keeps
-   its own fiscal-period picker (independent of the reporting window above), so
-   it's rendered once and never repainted. On a Metrics UDQ renderReqattWorkspace
-   draws the multi-WMTR period view; the single-WMTR audit still lives on the
-   rail for SRF UDQs. */
+   The full Required Attachments window, moved here from the left menu. It uses
+   the reporting window at the top of the page (its own FY / Period picker is
+   hidden here), and repaint() re-runs it whenever that window changes. On a
+   Metrics UDQ renderReqattWorkspace draws the multi-WMTR period view; the
+   single-WMTR audit still lives on the rail for SRF UDQs. */
 function mxRenderDocsSection(host) {
   const wrap = el(`<div id="mxsec-docs" class="mx-docs-embed"></div>`);
   host.appendChild(wrap);
   if (typeof renderReqattWorkspace === "function") {
-    try { renderReqattWorkspace(wrap); }
+    try { renderReqattWorkspace(wrap, { windowFn: () => ({ start: MetricsUi.start, end: MetricsUi.end }) }); }
     catch (e) {
       wrap.appendChild(el(`<div class="panel"><div class="body"><div class="statusline err">Required Attachments couldn't load: ${esc(e.message || String(e))}</div></div></div>`));
     }
@@ -3244,7 +3260,7 @@ function mxRenderManualSection(host) {
   if (!host.querySelector("#mxsec-manual")) {
     host.appendChild(el(`
       <div class="panel mx-flag-ok" id="mxsec-manual"><div class="body">
-        <div class="statusline">No manually-entered metric flags in this dataset. A reviewer can flag a WMTR the utility can't otherwise catch by adding a note to the DTRA-Only Import/Export Comments or Revision Number field.</div>
+        <div class="statusline">No manually-entered metric flags in this dataset. A reviewer can flag a WMTR the utility can't otherwise catch by adding a note to the Revision Number field.</div>
       </div></div>`));
   }
 }

@@ -202,7 +202,6 @@ const CopUi = {
   reqName: "",          // requestor view: whose requests (stands in for sign-in)
   updMode: false,       // Shipment Details shows the "Enter daily updates" sheet
   updDate: "",          // date for the sheet ("" = today)
-  focusUpd: null,       // sheet row to focus after an add
   msg: "",
   _parsed: null,        // { grid, data } — parse cache keyed by grid identity
 };
@@ -2934,9 +2933,9 @@ function copTable(rows, isActive, base) {
     if (blank(va) || blank(vb)) return copCmp(va, vb) || a.num - b.num;     // blanks last either way
     return st.dir * copCmp(va, vb) || a.num - b.num;
   });
-  else sorted = rows.slice().sort(isActive
-    ? (a, b) => (b.stepIdx - a.stepIdx) || (COP_HEALTH_ORDER[a.health] - COP_HEALTH_ORDER[b.health]) || a.num - b.num
-    : (a, b) => b.num - a.num);
+  // Default order is WMTR number (user, 2026-11-30), so acknowledging a hit or
+  // saving an update never moves a row. Click a column header to sort otherwise.
+  else sorted = rows.slice().sort(isActive ? (a, b) => a.num - b.num : (a, b) => b.num - a.num);
   for (const r of sorted) {
     const tr = el(`<tr class="row ${CopUi.focus === r.wmtr ? "sel" : ""}" data-w="${esc(r.wmtr)}">${cols.map((c) => c.td(r)).join("")}</tr>`);
     tb.appendChild(tr);
@@ -2994,8 +2993,8 @@ function copDetailRow(r, ncol, isActive) {
     const items = cs.map((c) => {
       const s = copStateMeta(c.state);
       const btn = (c.state === "fail" || c.state === "warn" || c.state === "due")
-        ? `<button class="copx-ack" type="button" data-ack="${esc(c.ackKey)}" data-req="${esc(r.reqNo)}" title="Reviewed — not a miss">Acknowledge</button>`
-        : c.state === "ack" ? `<button class="copx-ack" type="button" data-unack="${esc(c.ackKey)}" data-req="${esc(r.reqNo)}">Undo</button>` : "<span></span>";
+        ? `<button class="copx-ack" type="button" data-ack="${esc(c.ackKey)}" data-req="${esc(r.reqNo)}" data-w="${esc(r.wmtr)}" title="Reviewed — not a miss">Acknowledge</button>`
+        : c.state === "ack" ? `<button class="copx-ack" type="button" data-unack="${esc(c.ackKey)}" data-req="${esc(r.reqNo)}" data-w="${esc(r.wmtr)}">Undo</button>` : "<span></span>";
       const cls = ["todo", "late", "incomplete"].indexOf(c.state) !== -1 ? c.state : s.cls;
       return `<li class="s-${cls}" title="${esc(s.word)}"><span class="ic">${s.icon}</span><span class="lb">${esc(c.label)}</span>${btn}<span class="dt">${esc(s.word)} — ${esc(c.detail)}</span></li>`;
     }).join("");
@@ -3201,7 +3200,7 @@ function copUpdateForm(r) {
 function copUpdatesSheet(rows) {
   const iso = CopUi.updDate || xtIso(copToday());
   const done = rows.filter((r) => copUpdatedOn(r, iso)).length;
-  const sorted = rows.slice().sort((a, b) => (copUpdatedOn(a, iso) - copUpdatedOn(b, iso)) || a.num - b.num);
+  const sorted = rows.slice().sort((a, b) => a.num - b.num);   // WMTR order: a saved row stays put (user, 2026-11-30)
   const wrap = el(`<div class="copx-sheet">
     <div class="copx-sheet-hd">
       <label>Update date <input type="date" class="copx-in" id="copUpdDate" value="${esc(iso)}"></label>
@@ -3451,23 +3450,22 @@ function copWireUpdates(root, byW) {
     const m = root.querySelector(".copx-sheet-hd .copx-msg") || document.getElementById("copMsg");
     if (m) m.textContent = CopUi.msg; else alert(CopUi.msg);
   };
-  const add = async (w, dateIso, ta, focusIdx) => {
+  const add = async (w, dateIso, ta) => {
     const r = byW[w]; const note = ta.value.trim();
     if (!r || !note) { ta.focus(); return; }
     busy(true);
     try { await copSaveDailyUpdate(w, dateIso, note, r); } catch (e) { return fail(e); }
     CopUi.msg = `Update saved for ${r.last5}.`;
-    CopUi.focusUpd = focusIdx;
-    copRerender();
+    copKeepPlace(w, copRerender);
   };
   root.querySelectorAll(".copx-uform").forEach((f) => {
     const w = f.dataset.w, ta = f.querySelector("[data-unote]"), dt = f.querySelector("[data-udate]");
     f.querySelector("[data-usame]").addEventListener("click", () => { ta.value = latestNote(byW[w]); ta.focus(); });
-    f.querySelector("[data-uadd]").addEventListener("click", () => add(w, dt.value || xtIso(copToday()), ta, null));
+    f.querySelector("[data-uadd]").addEventListener("click", () => add(w, dt.value || xtIso(copToday()), ta));
     f.querySelector("[data-uhist]").addEventListener("click", () => copShowHistory(byW[w]));
   });
   const ud = root.querySelector("#copUpdDate");
-  if (ud) ud.addEventListener("change", () => { CopUi.updDate = ud.value || ""; copRerender(); });
+  if (ud) ud.addEventListener("change", () => { CopUi.updDate = ud.value || ""; copKeepPlace(null, copRerender); });
   // Sheet: each row has its own Save (ATLAS can time out on a long session, so
   // save as you go); "Save daily updates" saves every filled row at once.
   // Unsaved text is kept across re-renders so saving one row never loses the others.
@@ -3486,8 +3484,7 @@ function copWireUpdates(root, byW) {
       try { await copSaveDailyUpdate(w, iso, note, byW[w]); } catch (e) { return fail(e); }
       delete CopUi.sheetText[w];
       CopUi.msg = `Saved ${byW[w].last5}'s update for ${copFmt(xtParseDate(iso))}.`;
-      CopUi.focusUpd = Number(ta.dataset.i);            // the next row to update moves into this slot
-      copRerender();
+      copKeepPlace(w, copRerender, ".copx-sheet tr");   // stay on this row; the cursor isn't moved
     });
   });
   // Save all = one save per filled row, in turn; rows that fail keep their text.
@@ -3495,7 +3492,7 @@ function copWireUpdates(root, byW) {
     const filled = Array.from(root.querySelectorAll(".copx-sheet tbody tr[data-w]"))
       .map((tr) => ({ w: tr.dataset.w, note: tr.querySelector("[data-unote]").value.trim() }))
       .filter((x) => x.note && byW[x.w]);
-    if (!filled.length) { CopUi.msg = "Nothing to save — type an update first."; copRerender(); return; }
+    if (!filled.length) { CopUi.msg = "Nothing to save — type an update first."; copKeepPlace(null, copRerender); return; }
     busy(true);
     let ok = 0; const bad = [];
     for (const x of filled) {
@@ -3504,13 +3501,8 @@ function copWireUpdates(root, byW) {
     }
     CopUi.msg = (ok ? `Saved ${copPlural(ok, "daily update")} for ${copFmt(xtParseDate(iso))}. ` : "") +
       (bad.length ? `Not saved — ${bad.join("; ")}. Their text is still in the box.` : "");
-    copRerender();
+    copKeepPlace(null, copRerender);
   }));
-  if (CopUi.focusUpd != null) {
-    const next = root.querySelector(`.copx-sheet textarea[data-i="${CopUi.focusUpd}"]`) || root.querySelector(".copx-sheet textarea");
-    CopUi.focusUpd = null;
-    if (next) requestAnimationFrame(() => next.focus());
-  }
 }
 
 function copRerender() { if (AppState.activeTool === "cop" || AppState.activeTool === "summary") renderWorkspace(); }
@@ -3624,15 +3616,43 @@ function copWire(root, built, rows, isActive) {
   });
   root.querySelectorAll("button[data-ack]").forEach((b) => b.addEventListener("click", () => {
     if (typeof xtAddIgnore === "function") xtAddIgnore(b.dataset.req, b.dataset.ack);
-    copRerender();
+    copKeepPlace(b.dataset.w, copRerender);
   }));
   root.querySelectorAll("button[data-unack]").forEach((b) => b.addEventListener("click", () => {
     if (typeof xtRemoveIgnore !== "function") return;
     const ig = xtGetIgnores()[b.dataset.req] || [];
     if (ig.indexOf(b.dataset.unack) !== -1) xtRemoveIgnore(b.dataset.req, b.dataset.unack);
     else alert("This item is covered by a broader acknowledgement made in the Christmas Tree (e.g. all metrics, or all shipping documents). Undo it there, in the Ignored list.");
-    copRerender();
+    copKeepPlace(b.dataset.w, copRerender);
   }));
+}
+
+/** Redraw without losing your place (user, 2026-11-30): the request you were on
+    stays at the same spot on screen, even if the new sort order moves it in the
+    list. Falls back to the old page position if it's no longer listed. */
+function copKeepPlace(w, redraw, rowSel) {
+  const sel = w ? `${rowSel || ".copx-tbl tr.row"}[data-w="${CSS.escape(w)}"]` : "";
+  const before = sel ? document.querySelector(sel) : null;
+  const top0 = before ? before.getBoundingClientRect().top : null;
+  const box0 = before ? before.closest(".copx-tbl") : null;
+  const inner0 = box0 ? box0.scrollTop : 0;
+  const pane = document.querySelector(".main");          // the scrolling pane on desktop (the window on narrow screens)
+  const pane0 = pane ? pane.scrollTop : 0;
+  const x = window.scrollX, y = window.scrollY;
+  redraw();
+  if (pane) pane.scrollTop = pane0;
+  window.scrollTo(x, y);
+  const after = sel ? document.querySelector(sel) : null;
+  if (!after || top0 === null) return;
+  const box = after.closest(".copx-tbl");
+  if (box) box.scrollTop = inner0;
+  let d = after.getBoundingClientRect().top - top0;
+  // Take up any shift with the table's own scroll first, then the pane, then the window.
+  for (const sc of [box, pane]) {
+    if (!sc || !d) continue;
+    const s = sc.scrollTop; sc.scrollTop = s + d; d -= sc.scrollTop - s;
+  }
+  if (d) window.scrollBy(0, d);
 }
 
 /* -------------------------------------------------------------------------

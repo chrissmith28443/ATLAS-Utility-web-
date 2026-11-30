@@ -13,6 +13,15 @@
 
 const ATLAS_CHANGELOG = [
   {
+    version: "2.9.46",
+    title: "Shipments sort by WMTR number and stay put",
+    notes: [
+      "Shipments tab: the In progress table and the Enter daily updates sheet are now in WMTR number order by default (Closed stays newest first). Click a column header to sort another way.",
+      "Acknowledge, Undo and saving a daily update no longer jump the page. The request you were on stays at the same spot on screen.",
+      "Saving one row on the daily updates sheet no longer moves the cursor into the next row's box, and a saved row stays where it was instead of dropping to the bottom.",
+    ],
+  },
+  {
     version: "2.9.45",
     title: "One date filter on Metrics; QC relief code; DTRA-Only comments no longer read",
     notes: [

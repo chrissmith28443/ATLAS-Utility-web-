@@ -657,10 +657,17 @@ function copLaneInfo(rec) {
     if (!stuckSince) stuckSince = entered;
   }
   // A cancelled request is only judged on the steps it reached: its "lane" is the
-  // last one in the Workflow Logs before it was cancelled.
-  const cancelled = /^(cancel|shipment cancel)/.test(low);
+  // last one in the Workflow Logs before it was cancelled. A closed request whose
+  // Workflow Logs show a cancellation with no workflow step after it (e.g.
+  // Cancelled With Charges → Ready To Invoice → Invoiced) counts as cancelled too.
+  const isCancel = (s) => /^(cancel|shipment cancel)/.test(copBaseStatus(s));
+  let cancelled = isCancel(status), cancelAt = cancelled ? -1 : null;
+  if (!cancelled && closed) for (let i = 0; i < wfl.length; i++) {
+    if (isCancel(wfl[i].status)) { cancelled = true; cancelAt = i; break; }
+    if (copLaneOf(wfl[i].status)) break;                  // went back into the workflow after it
+  }
   let reached = null;
-  if (cancelled) for (const e of wfl) { const l = copLaneOf(e.status); if (l) { reached = l; break; } }
+  if (cancelled) for (let i = cancelAt + 1; i < wfl.length; i++) { const l = copLaneOf(wfl[i].status); if (l) { reached = l; break; } }
   return { status, low, closed, cancelled, reached, problem, lane, unmapped: !lane && !closed, entered, stuckKey, stuckSince };
 }
 
@@ -1070,7 +1077,7 @@ function copEvaluate(rec, ctx) {
   return {
     rec, wmtr: rec.wmtr, reqNo: rec.reqNo, num: rec.num, last5: wmtrLast5(rec.wmtr),
     poc: f["tti poc name"] || "", title: f["request title"] || "", program: f["ctr program"] || "",
-    status: li.status, lane: li.lane, laneIdx, closed: li.closed, problem: li.problem, unmapped: li.unmapped,
+    status: li.status, lane: li.lane, laneIdx, closed: li.closed, cancelled: li.cancelled, problem: li.problem, unmapped: li.unmapped,
     entered: li.entered, daysInLane: li.stuckSince ? copBizDaysBetween(li.stuckSince, today) : null,
     stuck: stuckCheck ? stuckCheck.state : "", rdd, delivered,
     rddDays: rdd && !delivered ? copCalDays(today, rdd) : null,
@@ -1635,11 +1642,12 @@ function copFilterRows(all) {
   }
   const base = rows;                       // before attention / hit filters (board counts)
   if (CopUi.atRisk) rows = rows.filter((r) => r.counts.red || r.counts.amber);
-  if (CopUi.quick && CopUi.view !== "closed") rows = rows.filter(COP_QUICK[CopUi.quick] || (() => true));
+  const closedView = CopUi.view === "closed" || CopUi.view === "cancelled";
+  if (CopUi.quick && !closedView) rows = rows.filter(COP_QUICK[CopUi.quick] || (() => true));
   if (CopUi.hit) rows = rows.filter((r) => r.checks.some((c) => c.id === CopUi.hit && (c.state === "fail" || c.state === "warn" || c.state === "due")));
   if (CopUi.rddDays === -1) rows = rows.filter((r) => r.rddDays !== null && r.rddDays < 0);          // Past RDD
   else if (CopUi.rddDays) rows = rows.filter((r) => r.rddDays !== null && r.rddDays >= 0 && r.rddDays <= CopUi.rddDays);
-  rows = copApplyColFilters(rows, CopUi.view !== "closed");
+  rows = copApplyColFilters(rows, !closedView);
   return { base, rows };
 }
 
@@ -2148,9 +2156,9 @@ function renderCopWorkspace(container) {
   if (!COP_MOCKUP.requestorView) CopUi.role = "tti";
   if (CopUi.role === "requestor") { root.appendChild(roleBar); copRenderRequestor(root, built); return; }
 
-  if (["active", "tracker", "closed"].indexOf(CopUi.view) === -1) CopUi.view = "active";
+  if (["active", "tracker", "closed", "cancelled"].indexOf(CopUi.view) === -1) CopUi.view = "active";
   const view = CopUi.view;
-  const isActive = view !== "closed";
+  const isActive = view !== "closed" && view !== "cancelled";
 
   /* ---- page header: one quiet line — title, data-freshness dot, the three views, icon actions ---- */
   const vbtn = (v, label, n) => `<button type="button" data-v="${v}" class="${view === v ? "on" : ""}" role="tab" aria-selected="${view === v}">${esc(label)}${n === null ? "" : `<span class="c">${n}</span>`}</button>`;
@@ -2159,7 +2167,7 @@ function renderCopWorkspace(container) {
     <h1>Shipping Operations</h1>${copFreshChip(built)}
     <button class="copx-ibtn go" id="copRefresh" type="button" title="Refresh — pull the latest from ATLAS" aria-label="Refresh from ATLAS" ${CopPull.busy ? "disabled" : ""}>${ico('<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>', 3, 17)}</button>
     <div class="copx-tabs" role="tablist" aria-label="Shipment views">
-      ${vbtn("active", "In progress", built.active.length)}${vbtn("tracker", "Tracker", null)}${vbtn("closed", "Closed audit", built.closed.length)}
+      ${vbtn("active", "In progress", built.active.length)}${vbtn("tracker", "Tracker", null)}${vbtn("closed", "Closed audit", copViewRows(built, "closed").length)}${vbtn("cancelled", "Cancelled", copViewRows(built, "cancelled").length)}
     </div>
     <div class="acts">
       ${copReliefLegend()}
@@ -2171,7 +2179,7 @@ function renderCopWorkspace(container) {
   root.appendChild(top);
   if (view === "tracker") { copRenderTracker(root, built); copWireTop(root); return; }
 
-  const all = isActive ? built.active : built.closed;
+  const all = copViewRows(built, view);
   const { base, rows } = copFilterRows(all);
 
   /* ---- main card: tiles, filters, board ---- */
@@ -2195,9 +2203,10 @@ function renderCopWorkspace(container) {
   const dc = !isActive && CopUi.docCheck;
   const tnote = sheet ? "Every shipment in view — type an update and Save it, or Save all at the end" : dc ? "Required shipping documents on closed requests, and how many of each were prepared"
     : isActive ? "Click a row for its checklist and daily updates · click a header to sort"
+    : view === "cancelled" ? "Cancelled requests — not scored; their checks are listed for reference · click a header to sort"
     : "Every closed shipment, checked for metric hits (RFQ, daily updates, shipping documents, carrier/AWB, delivery vs RDD, cost, invoicing) · click a header to sort";
   const tcard = el(`<section class="copx-card">
-    <div class="copx-hd"><h2 title="${esc(tnote)}">${sheet ? "Daily status updates" : dc ? "Doc check" : isActive ? "Shipment details" : "Post-shipment audit"}</h2>
+    <div class="copx-hd"><h2 title="${esc(tnote)}">${sheet ? "Daily status updates" : dc ? "Doc check" : isActive ? "Shipment details" : view === "cancelled" ? "Cancelled requests" : "Post-shipment audit"}</h2>
       ${rows.length === base.length ? "" : `<span class="n">${rows.length} of ${base.length}</span>`}
       <div class="acts">${!isActive ? `<button class="copx-btn ${dc ? "blue" : "addb"}" id="copDocCheck" type="button" aria-pressed="${!!dc}">${dc ? "Back to audit" : "Doc Check"}</button>` : ""}${sheet || dc ? "" : copColsBtn("copCols", CopUi.colsOpen)}
       ${edit ? `<button class="copx-btn ${sheet ? "blue" : "addb"}" id="copUpdMode" type="button">${sheet ? "Back to shipment details" : "Enter daily updates"}</button>` : ""}</div></div>
@@ -2276,7 +2285,7 @@ function copFilterPanel(built, all) {
     const h = hits[c.id] || (hits[c.id] = { label: c.label, n: 0 });
     h.n++;
   }
-  const isActive = CopUi.view !== "closed";     // Active: "Needs attention only" covers it
+  const isActive = CopUi.view !== "closed" && CopUi.view !== "cancelled";     // Active: "Needs attention only" covers it
   if (isActive || (CopUi.hit && !hits[CopUi.hit])) CopUi.hit = "";
   const hitOpts = opt("", "All metric hits", !CopUi.hit) + Object.keys(hits).sort((a, b) => hits[b].n - hits[a].n)
     .map((id) => opt(id, `${hits[id].label} (${hits[id].n})`, CopUi.hit === id)).join("");
@@ -2383,7 +2392,7 @@ function copTrackerRows(built) {
   // Furthest along first (like the details table), then the delivered ones, newest first.
   const act = built.active.map((r) => mk(r, true)).sort((a, b) => (b.r.stepIdx - a.r.stepIdx)
     || ((COP_PHASE_IDX[b.r.phase] || 0) - (COP_PHASE_IDX[a.r.phase] || 0)) || a.r.num - b.r.num);
-  const del = built.closed.filter((r) => !copPreFields(r.rec) && !/^(cancel|shipment cancel)/.test(copLow(r.status)))
+  const del = built.closed.filter((r) => !copPreFields(r.rec) && !r.cancelled)
     .map((r) => mk(r, false)).sort((a, b) => copCmp(b.tl.delivered ? b.tl.delivered.getTime() : null, a.tl.delivered ? a.tl.delivered.getTime() : null) || b.r.num - a.r.num);
   return act.concat(del);
 }
@@ -3507,9 +3516,16 @@ function copWireUpdates(root, byW) {
 
 function copRerender() { if (AppState.activeTool === "cop" || AppState.activeTool === "summary") renderWorkspace(); }
 
+/** The requests a table view lists: In progress, the Closed audit (not cancelled), or Cancelled. */
+function copViewRows(built, view) {
+  if (view === "closed") return built.closed.filter((r) => !r.cancelled);
+  if (view === "cancelled") return built.closed.filter((r) => r.cancelled);
+  return built.active;
+}
+
 function copWire(root, built, rows, isActive) {
   const $ = (s) => root.querySelector(s);
-  const all = isActive ? built.active : built.closed;
+  const all = copViewRows(built, CopUi.view);
   const byW = {};
   for (const r of all) byW[r.wmtr] = r;
   const setMsg = (t) => { CopUi.msg = t; const m = $("#copMsg"); if (m) m.textContent = t; };

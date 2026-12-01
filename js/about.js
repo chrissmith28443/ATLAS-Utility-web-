@@ -13,6 +13,14 @@
 
 const ATLAS_CHANGELOG = [
   {
+    version: "2.9.53",
+    title: "Shipments: cancelled requests have their own tab",
+    notes: [
+      "Shipments tab: a new Cancelled tab, next to Closed audit, lists every cancelled request. They're no longer in the Closed audit, and their checks show for reference only, marked \"Cancelled, not scored\".",
+      "A request cancelled in ATLAS and then moved on to Ready To Invoice, Invoiced or Completed now counts as cancelled too (it was being audited like a delivered shipment). It's left out of the Tracker as well.",
+    ],
+  },
+  {
     version: "2.9.52",
     title: "Vendor Names: RIMS Linguist List; Onsite Support and Visa tabs",
     notes: [

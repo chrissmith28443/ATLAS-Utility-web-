@@ -4,7 +4,7 @@
    ========================================================================= */
 
 const APP_NAME = "ATLAS Utility";
-const APP_VERSION = "Web 2.9.57";
+const APP_VERSION = "Web 2.9.58";
 
 /* Signers (Printed Name dropdown) */
 const SIGNERS = [

@@ -1030,6 +1030,9 @@ function xtAnnotateIssues(rows) {
     }
     const supp = ig[row.request_no];
     row.issues = supp ? raw.filter((i) => !(supp.includes("*") || supp.includes(i.metric))) : raw;
+    // [RELIEF: …] codes in ATLAS clear the flag too (2.9.57).
+    const rg = XTree.slots[row.service] && XTree.slots[row.service].grid;
+    if (rg) row.issues = row.issues.filter((i) => !xtRelievedBy(rg, row.request_no, i.metric));
     row.issueByCol = {};
     for (const iss of row.issues) {
       if (!iss.col) continue;                                // col-less (docs) -> row/panel only, no cell tint
@@ -1204,6 +1207,7 @@ function xtBuildRollup() {
   let ignoredApplied = 0;
   const ignoredFor = (reqNo, rollupKey) => {
     if (xtRelievedBy(srfGrid, reqNo, rollupKey)) return true;   // [RELIEF: …] code in ATLAS
+    if (XTree.slots.PR && xtRelievedBy(XTree.slots.PR.grid, reqNo, rollupKey)) return true;   // PR: General Comments (2.9.57)
     const supp = ig[reqNo];
     if (!supp || !supp.length) return false;
     if (supp.includes("*")) return true;

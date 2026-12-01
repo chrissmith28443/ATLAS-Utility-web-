@@ -619,8 +619,20 @@ function mxsCompute(startIso, endIso) {
   const inWin = (iso) => !!iso && (!startIso || iso >= startIso) && (!endIso || iso <= endIso);
   const idOf = (w) => _mxIdOf(w);
   const S = {};
-  for (const d of MXS_METRICS.concat(MXS_MANUAL)) S[d.code] = { def: d, pass: 0, total: 0, missed: [], watch: [] };
+  for (const d of MXS_METRICS.concat(MXS_MANUAL)) S[d.code] = { def: d, pass: 0, total: 0, missed: [], watch: [], relief: [] };
   const miss = (code, w, iso, text) => S[code].missed.push({ id: idOf(w), date: iso ? mxIsoToDmy(iso) : "", text });
+  // A [MISS: …] tag is relieved by [RELIEF: same word], or [RELIEF: ALL] (2.9.57).
+  const tagDefs = MXS_MANUAL.concat(MXS_METRICS.filter((m) => m.tags));
+  const tagRelief = (r) => {
+    const notes = r.rec.ship && r.rec.ship[COP_SHIP_FIELDS.notes];
+    const set = mxsParseRelief(notes, tagDefs);
+    if (typeof copReliefFor === "function") {
+      const rl = copReliefFor(r.rec);
+      if (copReliefHit(rl, ["*"])) for (const d of tagDefs) set.add(d.code);
+      if (copReliefHit(rl, ["cop.itn"])) set.add("R6");
+    }
+    return set;
+  };
 
   // COP rows: who's delivered in the window, who's still in progress (+ POC).
   if (!MxSrf._b || MxSrf._b.grid !== grid) MxSrf._b = { grid, all: (typeof copBuildAll === "function" ? copBuildAll() : null) };
@@ -638,25 +650,29 @@ function mxsCompute(startIso, endIso) {
 
   // S6 / R6 + tags: denominator = every SRF delivered in the window (the deck's).
   for (const { r, iso } of delivered) {
-    const okText = {};
+    const okText = {}, okRes = {};
     for (const [code, id] of [["S6", "rfq"], ["R6", "itn"]]) {
       S[code].total += 1;
       const bad = chk(r, id).find((c) => c.state === "fail" || c.state === "ack");
       if (bad) miss(code, r.wmtr, iso, bad.detail.replace(/^Acknowledged — /, ""));
       else okText[code] = (chk(r, id)[0] || {}).detail || "No issue found";
-      if (!bad && code === "S6") { S[code].pass += 1; mxCnt(S.S6, idOf(r.wmtr), iso, okText.S6); }
+      if (!bad && chk(r, id).some((c) => c.state === "relief")) okRes[code] = "relief";
+      if (!bad && code === "S6") { S[code].pass += 1; mxCnt(S.S6, idOf(r.wmtr), iso, okText.S6, okRes.S6); }
       if (bad) mxCnt(S[code], idOf(r.wmtr), iso, bad.detail.replace(/^Acknowledged — /, ""), "miss");
     }
     const tags = mxsParseMiss(r.rec.ship && r.rec.ship[COP_SHIP_FIELDS.notes]);
+    const rel = tagRelief(r);
     for (const d of MXS_MANUAL) {
       S[d.code].total += 1;
-      const t = tags.find((x) => x.code === d.code);
-      if (t) { miss(d.code, r.wmtr, iso, t.reason || "Tagged in Shipping Team Notes"); mxCnt(S[d.code], idOf(r.wmtr), iso, t.reason || "Tagged in Shipping Team Notes", "miss"); }
+      const t = tags.find((x) => x.code === d.code), text = (t && t.reason) || "Tagged in Shipping Team Notes";
+      if (t && rel.has(d.code)) { S[d.code].pass += 1; S[d.code].relief.push({ id: idOf(r.wmtr), date: mxIsoToDmy(iso), text }); mxCnt(S[d.code], idOf(r.wmtr), iso, text + " ([RELIEF] tag)", "relief"); }
+      else if (t) { miss(d.code, r.wmtr, iso, text); mxCnt(S[d.code], idOf(r.wmtr), iso, text, "miss"); }
       else { S[d.code].pass += 1; mxCnt(S[d.code], idOf(r.wmtr), iso, "Not tagged"); }
     }
     const r6 = tags.find((x) => x.code === "R6");
-    if (r6 && !S.R6.missed.some((x) => x.id === idOf(r.wmtr))) { miss("R6", r.wmtr, iso, r6.reason || "Tagged in Shipping Team Notes"); mxCnt(S.R6, idOf(r.wmtr), iso, r6.reason || "Tagged in Shipping Team Notes", "miss"); }
-    else if (okText.R6) mxCnt(S.R6, idOf(r.wmtr), iso, okText.R6);
+    if (r6 && rel.has("R6") && !S.R6.missed.some((x) => x.id === idOf(r.wmtr))) mxCnt(S.R6, idOf(r.wmtr), iso, (r6.reason || "Tagged in Shipping Team Notes") + " ([RELIEF] tag)", "relief");
+    else if (r6 && !S.R6.missed.some((x) => x.id === idOf(r.wmtr))) { miss("R6", r.wmtr, iso, r6.reason || "Tagged in Shipping Team Notes"); mxCnt(S.R6, idOf(r.wmtr), iso, r6.reason || "Tagged in Shipping Team Notes", "miss"); }
+    else if (okText.R6) mxCnt(S.R6, idOf(r.wmtr), iso, okText.R6, okRes.R6);
   }
   S.R6.pass = S.R6.total - S.R6.missed.length;
 
@@ -713,7 +729,8 @@ function mxsCompute(startIso, endIso) {
       else if (c.id === "tracking" && (c.state === "warn" || acked)) w("O2", "a", c.detail.replace(/^Acknowledged — /, ""));
     }
     try { if (typeof copXt === "function" && copXt(r.rec, r.status).xrow.rejected === "Yes") w("Q1", "r", "Rejected in review. Counts as a QC issue when delivered."); } catch (e) { /* skip */ }
-    for (const t of mxsParseMiss(r.rec.ship && r.rec.ship[COP_SHIP_FIELDS.notes])) w(t.code, "r", (t.reason || "Tagged") + ". Counts when delivered.");
+    const rel = tagRelief(r);
+    for (const t of mxsParseMiss(r.rec.ship && r.rec.ship[COP_SHIP_FIELDS.notes])) if (!rel.has(t.code)) w(t.code, "r", (t.reason || "Tagged") + ". Counts when delivered.");
   }
   for (const k of Object.keys(S)) S[k].watch.sort((x, y) => (x.sev === y.sev ? 0 : x.sev === "r" ? -1 : 1));
   return { S, legacy, nDelivered: delivered.length, nActive: active.length };
@@ -747,7 +764,7 @@ function mxsTagLegend(defs, where, example) {
       Type a tag in ${where}, then the reason:<br>
       <code>${esc(example)}</code>
       <span class="rcs">${defs.map((d) => `<button type="button" class="rc" data-miss="${esc(d.tag)}" title="Copy [MISS: ${esc(d.tag)}] to the clipboard"><b>${esc(d.tag)}</b><span>${esc(d.code)} · ${esc(d.name)}</span><i>Copy</i></button>`).join("")}</span>
-      <span class="ex"><b>Click a code to copy its tag.</b> A tagged request counts as a miss once it's finished in the period. One request can carry several tags.</span></span></span>`;
+      <span class="ex"><b>Click a code to copy its tag.</b> A tagged request counts as a miss once it's finished in the period. One request can carry several tags.<br>Relief granted? Add the same word as a relief tag, <code>[RELIEF: ${esc(defs[0] ? defs[0].tag : "CODE")}] reason</code>, and the miss counts as a pass.</span></span></span>`;
 }
 function mxsWireCommon(box, redraw, st) {
   const pk = box.querySelector(".mxs-pick");
@@ -886,7 +903,7 @@ function mxsScorecard(box, cfg) {
   const status = (s) => (!s.total ? "none" : mxMetricStatus(s.pass, s.total, s.def));
   const tgt = (d) => (d.green >= 1 ? "100%" : "≥" + Math.round(d.green * 100) + "%");
   const manual = cfg.manual || [];
-  const tagged = manual.filter((d) => S[d.code].missed.length || S[d.code].watch.length);
+  const tagged = manual.filter((d) => S[d.code].missed.length || S[d.code].watch.length || (S[d.code].relief || []).length);
   const quiet = manual.filter((d) => tagged.indexOf(d) === -1);
   const shown = cfg.metrics.concat(tagged);
   const extra = cfg.extraRows ? cfg.extraRows(res) : { html: "", n: 0 };
@@ -1015,8 +1032,19 @@ function mxpCompute(startIso, endIso) {
   const D = pmData();
   const inWin = (iso) => !!iso && (!startIso || iso >= startIso) && (!endIso || iso <= endIso);
   const S = {};
-  for (const d of MXP_METRICS.concat(MXP_MANUAL)) S[d.code] = { def: d, pass: 0, total: 0, missed: [], watch: [] };
+  for (const d of MXP_METRICS.concat(MXP_MANUAL)) S[d.code] = { def: d, pass: 0, total: 0, missed: [], watch: [], relief: [] };
   const gc = mxGeneralComments(D.prSlot && D.prSlot.grid);
+  // [RELIEF: S2 / S3 / C5 / LOCAL / ALL] in General Comments = the miss counts as a pass (2.9.57).
+  const PR_RELIEF_KEYS = { S2: ["po"], S3: ["estimate_pr"], C5: ["variance_est", "variance_rev"] };
+  const prRelief = (note) => {
+    const set = mxsParseRelief(note, MXP_METRICS.concat(MXP_MANUAL));
+    if (typeof copParseRelief === "function") {
+      const rl = copParseRelief(note);
+      for (const code of Object.keys(PR_RELIEF_KEYS)) if (copReliefHit(rl, PR_RELIEF_KEYS[code])) set.add(code);
+      if (copReliefHit(rl, ["*"])) for (const d of MXP_MANUAL) set.add(d.code);
+    }
+    return set;
+  };
   const xt = {};
   for (const rec of ((XTree.slots.PR && XTree.slots.PR.records) || [])) {
     try { const row = xtBuildRow(rec); xt[pmNum(row.wmtr_full || rec.wmtr)] = row; } catch (e) { /* skip */ }
@@ -1028,12 +1056,16 @@ function mxpCompute(startIso, endIso) {
     if (/^cancel/i.test(p.status)) continue;
     const id = mxsIdShort(p.wmtr), row = xt[p.num];
     const tags = mxsParseMiss(gc[p.wmtr.toUpperCase()], MXP_MANUAL);
+    const rel = prRelief(gc[p.wmtr.toUpperCase()]);
     const done = p.delivDate || (p.closed ? p.closedDate : null);
     if (done) {
       const iso = xtIso(done);
       if (!inWin(iso)) continue;
       nDone++;
-      const miss = (code, text) => { S[code].missed.push({ id, date: mxIsoToDmy(iso), text }); mxCnt(S[code], id, iso, text, "miss"); };
+      const miss = (code, text) => {
+        if (rel.has(code)) { S[code].pass++; S[code].relief.push({ id, date: mxIsoToDmy(iso), text }); mxCnt(S[code], id, iso, text + " ([RELIEF] tag)", "relief"); return; }
+        S[code].missed.push({ id, date: mxIsoToDmy(iso), text }); mxCnt(S[code], id, iso, text, "miss");
+      };
       // S3 — first Compliance approval -> first estimate sent to DTRA.
       const comp = p.wfl.filter((x) => /^dtra compliance review \(approved\)$/i.test(norm(x.status)) && x.dt).map((x) => x.dt).sort((a, b) => a - b)[0];
       if (comp && p.estSubmitted) {
@@ -1065,7 +1097,7 @@ function mxpCompute(startIso, endIso) {
       }
     } else if (!p.closed && p.lane !== "draft") {
       nActive++;
-      const w = (code, sev, text) => S[code].watch.push({ id, poc: p.poc === "Unassigned" ? "" : p.poc, sev, text });
+      const w = (code, sev, text) => { if (!rel.has(code)) S[code].watch.push({ id, poc: p.poc === "Unassigned" ? "" : p.poc, sev, text }); };
       if (p.estDue) {
         const d = pmDays(today, p.estDue);
         if (d < 0) w("S3", "r", `Estimate overdue (due ${mxsDmy(p.estDue)})`);
@@ -1090,7 +1122,7 @@ function renderPrMetrics(host) {
     st: mxsWin(MxPr), title: "PR metrics", service: "PR", doneWord: "completed", emptyWord: "None completed yet", missedTitle: "Missed — completed",
     metrics: MXP_METRICS, manual: MXP_MANUAL, tagDefs: MXP_MANUAL,
     tagWhere: "the PR's <b>General Comments</b> field in ATLAS", tagExample: "[MISS: LOCAL] Bought from a US vendor; a local supplier was available",
-    how: `<b>Score</b> counts PRs completed in the period (by Delivery Date, or the completion date when there's none).<br><b>Missed</b> lists the completed ones that failed.<br><b>To fix</b> lists completed PRs that can't be scored yet, e.g. no “PR – PO Issued” entry in the Activity Tracker.<br><b>Watch</b> lists PRs still in progress whose estimate or PO is overdue or due soon, or whose cost is already over.<br><span class="ex">S3 uses 10 business days for Compliance approvals from 10 Sep 2026 (the COR's change), 3 before.</span>`,
+    how: `<b>Score</b> counts PRs completed in the period (by Delivery Date, or the completion date when there's none).<br><b>Missed</b> lists the completed ones that failed.<br><b>To fix</b> lists completed PRs that can't be scored yet, e.g. no “PR – PO Issued” entry in the Activity Tracker.<br><b>Watch</b> lists PRs still in progress whose estimate or PO is overdue or due soon, or whose cost is already over.<br><span class="ex">S3 uses 10 business days for Compliance approvals from 10 Sep 2026 (the COR's change), 3 before.</span><br><span class="ex">Relief granted? Type <code>[RELIEF: S3] reason</code> in General Comments and the miss counts as a pass.</span>`,
     compute: mxpCompute,
   });
 }

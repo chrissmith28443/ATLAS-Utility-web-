@@ -34,6 +34,7 @@ const RAUD_STATES = {
   open:    { word: "Not yet due",   cls: "open", rank: 2 },
   unknown: { word: "No data",       cls: "na",   rank: 3 },
   ack:     { word: "Acknowledged",  cls: "na",   rank: 4 },
+  relief:  { word: "Relieved",      cls: "na",   rank: 4 },
   na:      { word: "Not applicable",cls: "na",   rank: 5 },
   ok:      { word: "Clear",         cls: "good", rank: 6 },
 };
@@ -113,6 +114,14 @@ function raudBuild(grid) {
     ? reqattAuditSrf(grid) : null;
   const ig = (typeof xtGetIgnores === "function" ? xtGetIgnores() : {})[row.request_no] || [];
   const acked = (m) => ig.indexOf("*") !== -1 || ig.indexOf(m) !== -1;
+  // [RELIEF: …] code in ATLAS (Shipping Team Notes / PR General Comments), 2.9.57.
+  const reliefList = (typeof copReliefByRequest === "function" ? copReliefByRequest(grid)[xtStripSuffix(row.wmtr_full)] : null) || [];
+  const relieve = (c) => {
+    if (c.state !== "fail" && c.state !== "due" && c.state !== "ack") return c;
+    const hit = reliefList.find((x) => x.keys.indexOf("*") !== -1 || x.keys.indexOf(c.metric) !== -1);
+    if (hit) { c.detail = `Relieved (${hit.code})${hit.reason ? " — " + hit.reason : ""}. ` + c.detail.replace(/^Acknowledged in the Christmas Tree — /, ""); c.state = "relief"; }
+    return c;
+  };
 
   const dIso = row.delivered ? xtIso(row.delivered) : null;
   const relieved = typeof pmrSrfRelieved === "function"
@@ -271,7 +280,8 @@ function raudBuild(grid) {
     checks.push({ metric: i.metric, label: (XT_METRIC_LABELS && XT_METRIC_LABELS[i.metric]) || i.metric, state: "fail", detail: i.label });
   }
 
-  const counts = { fail: 0, due: 0, open: 0, unknown: 0, ack: 0, na: 0, ok: 0 };
+  checks.forEach(relieve);
+  const counts = { fail: 0, due: 0, open: 0, unknown: 0, ack: 0, relief: 0, na: 0, ok: 0 };
   for (const c of checks) counts[c.state] = (counts[c.state] || 0) + 1;
 
   return { rec, row, checks, counts, relieved, hasWfl, docs };

@@ -505,18 +505,39 @@ function copIsYes(v) { return /^(true|yes|y|1)$/i.test(norm(v || "")); }
    everyone, because it lives in ATLAS (the per-browser Acknowledge button is
    separate). Each code maps onto the acknowledge key(s) of the checks it covers.
    ------------------------------------------------------------------------- */
+/* 2.9.57: a code for every check and metric that can flag a request. PR codes
+   (ESTIMATE, PO) go in the PR's General Comments; the rest in Shipping Team
+   Notes. PMR metric codes (S6, R6, O2…) work as aliases. Metrics tracked by a
+   [MISS: …] tag are relieved with the same word: [RELIEF: VAT]. */
 const COP_RELIEF_CODES = [
-  ["RFQ",   "RFQ sent within 1 business day",              ["cop.rfq"]],
-  ["EEI",   "EEI / AES filed before departure (ITN)",       ["cop.itn"]],
-  ["DAILY", "Daily status updates",                         ["activity"]],
-  ["RDD",   "RDD — delivered on time, monitored RDD",       ["delivery", "cop.rdd"]],
-  ["COST",  "Cost more than 10% over the approved amount",  ["variance_est", "variance_rev"]],
-  ["DOCS",  "Required shipping documents",                  ["docs"]],
+  ["RFQ",   "RFQ sent within 1 business day (S6)",         ["cop.rfq"]],
+  ["EEI",   "EEI / AES filed before departure (ITN) (R6)",  ["cop.itn"]],
+  ["DAILY", "Daily status updates (O3)",                    ["activity"]],
+  ["RDD",   "RDD — delivered on time, monitored RDD (S1)",  ["delivery", "cop.rdd"]],
+  ["COST",  "Cost more than 10% over the approved amount (C6, C5)", ["variance_est", "variance_rev"]],
+  ["DOCS",  "Required shipping documents (R5)",             ["docs"]],
+  ["TRACKING", "Carrier and AWB/BoL # entered, AWB/BoL attached (O2)", ["tracking", "cop.tracking", "cop.awb"]],
   ["MARAD", "MARAD report (sealift)",                       ["cop.marad"]],
-  ["QC",    "QC — rejected in or after review (e.g. rejected by mistake)", ["rejected"]],
+  ["QC",    "QC — rejected in or after review (e.g. rejected by mistake) (Q1)", ["rejected"]],
+  ["PACKED", "Date Packed entered",                         ["cop.packed"]],
+  ["INVENTORY", "Inventory lines: minimum fields, BIS/DDTC authorization", ["cop.inv", "cop.auth"]],
+  ["ADDRESS", "Addresses & POCs, countries match the addresses", ["cop.parties", "cop.countries"]],
+  ["TOTAL", "Total Cost above $0 before DTRA Estimate Review", ["cop.totalcost"]],
+  ["STATUS", "Shipment status (not recognised, or still Pending POD with the POD attached)", ["cop.status", "cop.podstatus"]],
+  ["DELDATE", "Delivery Date entered",                      ["cop.deldate"]],
+  ["FLAG",  "Red Flag set on the request",                  ["cop.redflag"]],
+  ["TIME",  "Time in this step (day limits)",               ["cop.stuck"]],
+  ["INVOICE", "Ready to Invoice / Invoiced on time",        ["rti", "invoiced"]],
+  ["MANUAL", "Manually-entered metric flag (Revision Number)", ["manual"]],
+  ["ESTIMATE", "PR estimate sent to DTRA on time (S3) — PR General Comments", ["estimate_pr"]],
+  ["PO",    "PR first PO within 1 business day (S2) — PR General Comments", ["po"]],
   ["ALL",  "Every check on this shipment",                 ["*"]],
 ];
-const COP_RELIEF_ALIAS = { AES: "EEI", ITN: "EEI", DOC: "DOCS", DOCUMENTS: "DOCS", DELIVERY: "RDD", UPDATE: "DAILY", UPDATES: "DAILY", REJECT: "QC", REJECTED: "QC", REJECTION: "QC", "*": "ALL" };
+const COP_RELIEF_ALIAS = { AES: "EEI", ITN: "EEI", CUSTOMS: "EEI", FILING: "EEI", DOC: "DOCS", DOCUMENTS: "DOCS", DELIVERY: "RDD", UPDATE: "DAILY", UPDATES: "DAILY", REJECT: "QC", REJECTED: "QC", REJECTION: "QC",
+  AWB: "TRACKING", BOL: "TRACKING", CARRIER: "TRACKING", PACK: "PACKED", INV: "INVENTORY", AUTH: "INVENTORY", ADDRESSES: "ADDRESS", POC: "ADDRESS", COUNTRY: "ADDRESS", COUNTRIES: "ADDRESS",
+  TOTALCOST: "TOTAL", REDFLAG: "FLAG", STUCK: "TIME", STEP: "TIME", RTI: "INVOICE", INVOICED: "INVOICE", EST: "ESTIMATE",
+  // PMR metric codes
+  Q1: "QC", S1: "RDD", S6: "RFQ", C6: "COST", C5: "COST", R5: "DOCS", R6: "EEI", O2: "TRACKING", O3: "DAILY", S2: "PO", S3: "ESTIMATE", "*": "ALL" };
 const COP_RELIEF_RE = /\[\s*RELIEF\s*[:\-–—]?\s*([^\]]*)\]\s*([^\[]*)/gi;
 /** Shipping Team Notes text -> { list: [{code, reason, keys}], unknown: [codes not recognised] }. */
 function copParseRelief(text) {
@@ -551,10 +572,15 @@ function copReliefByRequest(grid) {
   if (m) return m;
   m = {};
   const maxRow = gridMaxRow(grid), maxCol = gridMaxCol(grid);
+  const gcCol = buildHeaderMap(grid, 1)[normWs("General Comments")];   // PR: tags go in General Comments (2.9.57)
   let req = "";
   for (let r = 2; r <= maxRow; r++) {
     const a = norm(gridCell(grid, r, 1));
-    if (a && xtLooksWmtr(a)) { req = xtStripSuffix(a); continue; }
+    if (a && xtLooksWmtr(a)) {
+      req = xtStripSuffix(a);
+      if (gcCol && /[-/]PR\s*$/i.test(a)) { const rel = copParseRelief(gridCell(grid, r, gcCol)); if (rel.list.length) m[req] = rel.list; }
+      continue;
+    }
     if (!req || copLow(gridCell(grid, r, 2)) !== "shipping activity & history") continue;
     for (let col = 2; col <= maxCol; col++) {
       if (copLow(gridCell(grid, r + 1, col)) !== COP_SHIP_FIELDS.notes) continue;
@@ -584,7 +610,7 @@ function copReliefLegend() {
       Type a tag in ATLAS › Shipping Activity › <b>Shipping Team Notes</b>, then the reason:<br>
       <code>[RELIEF: RFQ] DTRA asked for the quote before packing</code>
       <span class="rcs">${COP_RELIEF_CODES.map((d) => `<button type="button" class="rc" data-relief="${d[0]}" title="Copy [RELIEF: ${d[0]}] to the clipboard"><b>${d[0]}</b><span>${esc(d[1])}</span><i>Copy</i></button>`).join("")}</span>
-      <span class="ex"><b>Click a code to copy its tag</b>, then paste it into Shipping Team Notes and add the reason. Several at once: <code>[RELIEF: RFQ, EEI] reason</code>. The item then shows “Relieved” with the reason, for everyone, instead of a miss.</span></span></span>`;
+      <span class="ex"><b>Click a code to copy its tag</b>, then paste it into Shipping Team Notes and add the reason. Several at once: <code>[RELIEF: RFQ, EEI] reason</code>. The item then shows “Relieved” with the reason, for everyone, instead of a miss.<br>PMR metric codes work too (<code>[RELIEF: O2]</code>). A metric tagged with <code>[MISS: …]</code> is relieved with the same word: <code>[RELIEF: VAT]</code>. On a PR, type the tag in General Comments.</span></span></span>`;
 }
 const COP_RELIEF_TITLE = "ATLAS field: Shipping Team Notes. Relief codes — [RELIEF: CODE] reason — " + COP_RELIEF_CODES.map((d) => `${d[0]} = ${d[1]}`).join("; ");
 

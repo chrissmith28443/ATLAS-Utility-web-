@@ -13,6 +13,17 @@
 
 const ATLAS_CHANGELOG = [
   {
+    version: "2.9.58",
+    title: "Relief codes for every metric and flag",
+    notes: [
+      "New relief codes for everything that could flag a request but had none: TRACKING (AWB/BoL, O2), PACKED, INVENTORY, ADDRESS, TOTAL, STATUS, DELDATE, FLAG (Red Flag), TIME (time in step), INVOICE (Ready to Invoice / Invoiced) and MANUAL. Click Relief codes on the Shipments tab to copy one.",
+      "PMR metric codes work as relief codes too, e.g. [RELIEF: O2] or [RELIEF: S6].",
+      "Metrics tracked by a [MISS: …] tag (VAT, HAZMAT, PACKAGING, LOCAL…) are relieved with the same word: [RELIEF: VAT].",
+      "PR metrics can now be relieved: [RELIEF: S2], [RELIEF: S3], [RELIEF: C5] or [RELIEF: LOCAL] in the PR's General Comments.",
+      "Relief codes now also clear the flag in the Christmas Tree rows and the Record Audit (shown as Relieved).",
+    ],
+  },
+  {
     version: "2.9.57",
     title: "PMR: every summary report shows how each row was counted",
     notes: [

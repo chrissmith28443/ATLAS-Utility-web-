@@ -6,7 +6,7 @@
    ========================================================================= */
 // Renamed for the security fix: activate deletes every older cache, which also
 // removes any ATLAS API responses an earlier version had stored.
-const CACHE = "atlas-cache-v2.9.57-pmr-row-lists";
+const CACHE = "atlas-cache-v2.9.58-relief-codes";
 const SCOPE_PATH = new URL(self.registration.scope).pathname;   // e.g. "/_acf/"
 const RUNTIME_HOSTS = ["cdn.sheetjs.com", "cdnjs.cloudflare.com", "cdn.jsdelivr.net", "fonts.googleapis.com", "fonts.gstatic.com"];
 const APP_SHELL = [
@@ -16,12 +16,12 @@ const APP_SHELL = [
   "js/vendor/xlsx.full.min.js", "js/vendor/jszip.min.js", "js/vendor/pdf-lib.min.js", "js/vendor/pptxgen.min.js",
   "js/app.js?v=135",
   "js/assets.js?v=64",
-  "js/about.js?v=245",
+  "js/about.js?v=246",
   "js/a11y.js?v=61",
   "js/backup.js?v=71",
-  "js/constants.js?v=236",
+  "js/constants.js?v=237",
   "js/dangerous_goods.js?v=69",
-  "js/metrics_dashboard.js?v=106",
+  "js/metrics_dashboard.js?v=107",
   "js/pwa.js?v=63",
   "js/audit.js?v=62",
   "js/formcache.js?v=65",
@@ -68,9 +68,9 @@ const APP_SHELL = [
   "js/tools/topdocs.js?v=61",
   "js/tools/topdocs_template.js?v=61",
   "js/tools/validate.js?v=71",
-  "js/tools/xmastree.js?v=51",
-  "js/tools/record_audit.js?v=4",
-  "js/tools/cop.js?v=71",
+  "js/tools/xmastree.js?v=52",
+  "js/tools/record_audit.js?v=5",
+  "js/tools/cop.js?v=72",
   "js/tools/pmdash.js?v=26",
   "js/tools/mgmt.js?v=6",
   "js/tools/invconv.js?v=4",

@@ -1673,7 +1673,7 @@ function pmColFilter(kind, rows, isActive) {
   const today = pmToday();
   return rows.filter((r) => cols.every((c) => {
     const v = pmCfValue(kind, r, c, today);
-    return PM_CF_PICK.indexOf(c.k) !== -1 ? v === cf[c.k] : v.toLowerCase().includes(String(cf[c.k]).toLowerCase());
+    return PM_CF_PICK.indexOf(c.k) !== -1 ? copMsPass(v, cf[c.k]) : v.toLowerCase().includes(String(cf[c.k]).toLowerCase());
   }));
 }
 /** Column picker under the table header (same saved choices as View settings). */
@@ -1704,14 +1704,11 @@ function pmTable(kind, rows, isActive, opts) {
   if (cfOn) {
     const cf = ui.cf || (ui.cf = {});
     const pool = (opts && opts.pool) || rows;
-    const opt = (v, sel) => `<option value="${esc(v)}"${sel ? " selected" : ""}>${esc(v || "All")}</option>`;
     fil = `<tr class="flt">${cols.map((c) => {
       const v = cf[c.k] || "";
       if (PM_CF_PICK.indexOf(c.k) === -1) return `<th><input type="search" class="copx-cf" data-cf="${esc(c.k)}" value="${esc(v)}" placeholder="Filter" aria-label="Filter ${esc(c.l)}"></th>`;
-      const vals = Array.from(new Set(pool.map((r) => pmCfValue(kind, r, c, today)).filter(Boolean)));
-      if (v && vals.indexOf(v) === -1) vals.push(v);
-      vals.sort((a, b) => a.localeCompare(b));
-      return `<th><select class="copx-cf" data-cf="${esc(c.k)}" aria-label="Filter ${esc(c.l)}">${opt("", !v)}${vals.map((x) => opt(x, x === v)).join("")}</select></th>`;
+      const vals = copMsVals(pool.map((r) => pmCfValue(kind, r, c, today)).concat(Array.isArray(v) ? v : []));
+      return `<th>${copMsBtn(c.k, c.l, vals, v)}</th>`;
     }).join("")}</tr>`;
   }
   const body = rows.map((r) => {
@@ -1727,17 +1724,19 @@ function pmTable(kind, rows, isActive, opts) {
   }));
   if (cfOn) {
     let t = null;
-    wrap.querySelectorAll(".copx-cf").forEach((inp) => {
+    wrap.querySelectorAll("input.copx-cf").forEach((inp) => {
       const k = inp.dataset.cf;
       const apply = () => {
         ui.cf[k] = inp.value; pmRerender();
-        if (inp.tagName === "INPUT") {
-          const n = document.querySelector(`.pmx-tbl .copx-cf[data-cf="${CSS.escape(k)}"]`);
-          if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
-        }
+        const n = document.querySelector(`.pmx-tbl .copx-cf[data-cf="${CSS.escape(k)}"]`);
+        if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
       };
-      if (inp.tagName === "SELECT") inp.addEventListener("change", apply);
-      else inp.addEventListener("input", () => { clearTimeout(t); t = setTimeout(apply, 300); });
+      inp.addEventListener("input", () => { clearTimeout(t); t = setTimeout(apply, 300); });
+    });
+    copMsWire(wrap, (k) => ui.cf[k], (k, list) => {
+      ui.cf[k] = list; pmRerender();
+      const n = document.querySelector(`.pmx-tbl .copx-ms[data-cf="${CSS.escape(k)}"]`);
+      if (n) n.focus();
     });
     // keep the filter row pinned just under the headings
     setTimeout(() => { const h = wrap.querySelector("tr.hd"); if (h) wrap.querySelectorAll("tr.flt th").forEach((th) => { th.style.top = h.offsetHeight + "px"; }); }, 0);

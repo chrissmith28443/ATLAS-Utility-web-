@@ -1742,6 +1742,18 @@ body.theme-dark .copx{--ax-ink:#e6ebf2;--ax-ink2:#c4ccd8;--ax-muted:#9aa7b8;--ax
 .copx-tbl th .ar{font-size:9px;margin-left:3px}
 .copx-tbl tr.flt th{background:var(--ax-soft);padding:5px 6px;border-bottom:1px solid var(--ax-line);border-right:1px solid var(--ax-line2)}
 .copx-tbl .copx-cf{width:100%;min-width:70px;font:inherit;font-size:11.5px;font-weight:400;padding:4px 6px;border:1px solid var(--ax-line);border-radius:4px;background:var(--ax-card);color:var(--ax-ink)}
+.copx .copx-ms{display:flex;align-items:center;justify-content:space-between;gap:6px;text-align:left;cursor:pointer;white-space:nowrap;overflow:hidden;max-width:220px}
+.copx .copx-ms>span{overflow:hidden;text-overflow:ellipsis}
+.copx .copx-ms::after{content:"▾";font-size:10px;color:var(--ax-muted);flex:none}
+.copx .copx-ms.on{border-color:var(--ax-blue);box-shadow:inset 0 0 0 1px var(--ax-blue);font-weight:600}
+.copx-msp{position:fixed;z-index:1000;min-width:200px;max-width:340px;background:var(--ax-card);color:var(--ax-ink);border:1px solid var(--ax-line);border-radius:8px;box-shadow:0 8px 24px rgba(16,24,40,.18);padding:8px 0;font-size:12.5px;text-transform:none;letter-spacing:0;font-weight:400}
+.copx-msp .ln{display:flex;gap:14px;padding:2px 12px 8px;border-bottom:1px solid var(--ax-line2)}
+.copx-msp .ln button{background:none;border:0;padding:0;color:var(--ax-blue);font:inherit;cursor:pointer}
+.copx-msp .ls{max-height:300px;overflow:auto;padding:6px 0}
+.copx-msp label{display:flex;align-items:center;gap:8px;padding:5px 12px;cursor:pointer}
+.copx-msp label:hover{background:var(--ax-soft)}
+.copx-msp label em{color:var(--ax-muted)}
+.copx-msp .ft{display:flex;justify-content:flex-end;gap:8px;padding:8px 12px 2px;border-top:1px solid var(--ax-line2)}
 .copx-colpick{display:flex;flex-wrap:wrap;gap:12px 32px;background:var(--ax-soft);border:1px solid var(--ax-line);border-radius:8px;padding:12px 14px;margin-bottom:12px}
 .copx-colpick>div{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center}
 .copx-colpick .k{width:100%;font-size:10.5px;font-weight:600;letter-spacing:.5px;text-transform:uppercase;color:var(--ax-muted)}
@@ -2513,7 +2525,7 @@ function copRenderTracker(root, built) {
   for (const c of cols) {
     const v = F[c.id];
     if (!v || !c.fv) continue;
-    rows = c.ft === "text" ? rows.filter((x) => copLow(c.fv(x)).includes(copLow(v))) : rows.filter((x) => c.fv(x) === v);
+    rows = c.ft === "text" ? rows.filter((x) => copLow(c.fv(x)).includes(copLow(v))) : rows.filter((x) => copMsPass(c.fv(x), v));
   }
 
   /* ---- the metrics the tracker was kept for (small tiles; the hover text explains each) ---- */
@@ -2580,10 +2592,8 @@ function copRenderTracker(root, built) {
     if (!c.fv) return `<th${stick}></th>`;
     const v = F[c.id] || "";
     if (c.ft === "text") return `<th${stick}><input type="search" class="copx-cf" data-cf="${esc(c.id)}" value="${esc(v)}" placeholder="Filter" aria-label="Filter ${esc(c.label)}"></th>`;
-    const vals = Array.from(new Set(inScope.map((x) => c.fv(x)).filter(Boolean)));
-    if (v && vals.indexOf(v) === -1) vals.push(v);
-    vals.sort((a, b) => copCmp(a, b));
-    return `<th${stick}><select class="copx-cf" data-cf="${esc(c.id)}" aria-label="Filter ${esc(c.label)}">${opt("", "All", !v)}${vals.map((x) => opt(x, x, x === v)).join("")}</select></th>`;
+    const vals = copMsVals(inScope.map((x) => c.fv(x)).concat(Array.isArray(v) ? v : []));
+    return `<th${stick}>${copMsBtn(c.id, c.label, vals, v)}</th>`;
   }).join("");
   const box = (id, label, on, locked) => `<label class="copx-chk"><input type="checkbox" data-tcol="${esc(id)}" ${on ? "checked" : ""} ${locked ? "disabled" : ""}> ${esc(label)}</label>`;
   const tcard = el(`<section class="copx-card">
@@ -2629,17 +2639,19 @@ function copRenderTracker(root, built) {
     th.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); sortBy(th.dataset.sort); } });
   });
   let ft = null;
-  root.querySelectorAll(".copx-trk .copx-cf").forEach((inp) => {
+  root.querySelectorAll(".copx-trk input.copx-cf").forEach((inp) => {
     const id = inp.dataset.cf;
     const apply = () => {
       F[id] = inp.value; copRerender();
-      if (inp.tagName === "INPUT") {
-        const n = document.querySelector(`.copx-trk .copx-cf[data-cf="${CSS.escape(id)}"]`);
-        if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
-      }
+      const n = document.querySelector(`.copx-trk .copx-cf[data-cf="${CSS.escape(id)}"]`);
+      if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
     };
-    if (inp.tagName === "SELECT") inp.addEventListener("change", apply);
-    else inp.addEventListener("input", () => { clearTimeout(ft); ft = setTimeout(apply, 300); });
+    inp.addEventListener("input", () => { clearTimeout(ft); ft = setTimeout(apply, 300); });
+  });
+  copMsWire(root.querySelector(".copx-trk") || root, (id) => F[id], (id, list) => {
+    F[id] = list; copRerender();
+    const n = document.querySelector(`.copx-trk .copx-ms[data-cf="${CSS.escape(id)}"]`);
+    if (n) n.focus();
   });
   // keep the filter row pinned just under the header row
   const hd = root.querySelector(".copx-trk tr.hd");
@@ -2884,11 +2896,77 @@ function copApplyColFilters(rows, isActive) {
   for (const c of cols) {
     const v = st.f[c.id];
     if (!v || !(c.fv || c.fvList)) continue;
-    rows = c.fvList ? rows.filter((r) => c.fvList(r).indexOf(v) !== -1)
-      : c.ft === "text" ? rows.filter((r) => copLow(c.fv(r)).includes(copLow(v))) : rows.filter((r) => c.fv(r) === v);
+    rows = c.ft === "text" ? rows.filter((r) => copLow(c.fv(r)).includes(copLow(v)))
+      : rows.filter((r) => copMsPass(c.fvList ? c.fvList(r) : c.fv(r), v));
   }
   return rows;
 }
+/* ---- multi-pick column filters (Shipments tables, Tracker, Dashboard tables) ----
+   A button that opens a list of tick boxes. The filter's value is the array of
+   values UNticked (hidden), so "everything except Cancelled" keeps working as
+   new values turn up; nothing unticked = All. Blank cells are "(Blank)". */
+function copMsVals(list) {
+  const vals = Array.from(new Set(list.map((v) => v || "")));
+  return vals.sort((a, b) => (a === "") - (b === "") || copCmp(a, b));
+}
+/** Does a row with these value(s) pass the filter (`off` = values unticked)? */
+function copMsPass(v, off) {
+  if (!Array.isArray(off) || !off.length) return true;
+  const vs = Array.isArray(v) ? (v.length ? v : [""]) : [v || ""];
+  return vs.some((x) => off.indexOf(x) === -1);
+}
+function copMsBtn(id, label, vals, off, extraCls) {
+  off = (Array.isArray(off) ? off : []).filter((x) => vals.indexOf(x) !== -1);
+  const shown = vals.filter((x) => off.indexOf(x) === -1);
+  const nm = (x) => x === "" ? "(Blank)" : x;
+  const txt = !off.length ? "All" : !shown.length ? "None" : shown.length === 1 ? nm(shown[0])
+    : off.length === 1 ? "All but " + nm(off[0]) : `${shown.length} of ${vals.length}`;
+  return `<button type="button" class="copx-cf copx-ms${off.length ? " on" : ""}${extraCls ? " " + extraCls : ""}" data-cf="${esc(id)}" data-vals="${esc(JSON.stringify(vals))}"
+    aria-haspopup="true" aria-label="Filter ${esc(label)}: ${esc(txt)}" title="${esc(txt)}"><span>${esc(txt)}</span></button>`;
+}
+/** Wire every .copx-ms button in `scope`: getOff(id) → current unticked list,
+    setOff(id, list) → store it and re-render. */
+function copMsWire(scope, getOff, setOff) {
+  scope.querySelectorAll(".copx-ms").forEach((b) => b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const open = document.querySelector(".copx-msp");
+    const same = open && open.dataset.cf === b.dataset.cf;
+    if (open) open.remove();
+    if (!same) copMsOpen(b, getOff(b.dataset.cf) || [], (list) => setOff(b.dataset.cf, list));
+  }));
+}
+function copMsOpen(btn, off, apply) {
+  const vals = JSON.parse(btn.dataset.vals || "[]");
+  const host = btn.closest(".copx") || document.body;
+  const nm = (x) => x === "" ? "<em>(Blank)</em>" : esc(x);
+  const pop = el(`<div class="copx-msp" role="dialog" aria-label="${esc(btn.getAttribute("aria-label") || "Filter")}" data-cf="${esc(btn.dataset.cf)}">
+    <div class="ln"><button type="button" data-all="1">Select all</button><button type="button" data-all="0">Clear all</button></div>
+    <div class="ls">${vals.map((x, i) => `<label><input type="checkbox" data-i="${i}" ${off.indexOf(x) === -1 ? "checked" : ""}> ${nm(x)}</label>`).join("")}</div>
+    <div class="ft"><button type="button" class="copx-btn ghost sm" data-x>Cancel</button><button type="button" class="copx-btn blue sm" data-ok>Apply</button></div>
+  </div>`);
+  host.appendChild(pop);
+  const r = btn.getBoundingClientRect();
+  const w = Math.max(pop.offsetWidth, r.width);
+  pop.style.minWidth = w + "px";
+  pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + "px";
+  const below = window.innerHeight - r.bottom;
+  if (below < pop.offsetHeight + 8 && r.top > below) pop.style.top = Math.max(8, r.top - pop.offsetHeight - 4) + "px";
+  else pop.style.top = (r.bottom + 4) + "px";
+  const boxes = Array.from(pop.querySelectorAll("input[data-i]"));
+  if (boxes[0]) boxes[0].focus();
+  const close = () => { pop.remove(); document.removeEventListener("mousedown", outside, true); document.removeEventListener("keydown", key, true); window.removeEventListener("scroll", onScroll, true); };
+  const ok = () => { const list = boxes.filter((c) => !c.checked).map((c) => vals[+c.dataset.i]); close(); apply(list); };
+  const outside = (e) => { if (!pop.contains(e.target) && e.target !== btn) close(); };
+  const key = (e) => { if (e.key === "Escape") { e.preventDefault(); close(); btn.focus(); } else if (e.key === "Enter" && pop.contains(e.target)) { e.preventDefault(); ok(); } };
+  const onScroll = (e) => { if (!pop.contains(e.target)) close(); };
+  pop.querySelectorAll("[data-all]").forEach((a) => a.addEventListener("click", () => { boxes.forEach((c) => { c.checked = a.dataset.all === "1"; }); }));
+  pop.querySelector("[data-x]").addEventListener("click", () => { close(); btn.focus(); });
+  pop.querySelector("[data-ok]").addEventListener("click", ok);
+  document.addEventListener("mousedown", outside, true);
+  document.addEventListener("keydown", key, true);
+  window.addEventListener("scroll", onScroll, true);
+}
+
 function copCmp(a, b) {
   if (a === null || a === undefined || a === "") return (b === null || b === undefined || b === "") ? 0 : 1;   // blanks last
   if (b === null || b === undefined || b === "") return -1;
@@ -2917,7 +2995,6 @@ function copTable(rows, isActive, base) {
   const cols = copVisibleCols(isActive);
   const st = copTblState(isActive);
   const ncol = cols.length;
-  const opt = (v, t, sel) => `<option value="${esc(v)}"${sel ? " selected" : ""}>${esc(t)}</option>`;
   const head = cols.map((c) => {
     const on = st.sort === c.id;
     const arrow = on ? (st.dir > 0 ? "▲" : "▼") : "";
@@ -2927,10 +3004,9 @@ function copTable(rows, isActive, base) {
     if (!c.fv && !c.fvList) return "<th></th>";
     const v = st.f[c.id] || "";
     if (c.ft === "text") return `<th><input type="search" class="copx-cf" data-cf="${esc(c.id)}" value="${esc(v)}" placeholder="Filter" aria-label="Filter ${esc(c.label)}"></th>`;
-    const vals = Array.from(new Set(base.flatMap((r) => c.fvList ? c.fvList(r) : [c.fv(r)]).filter(Boolean)));
-    if (v && vals.indexOf(v) === -1) vals.push(v);
-    vals.sort((a, b) => copCmp(a, b));
-    return `<th><select class="copx-cf" data-cf="${esc(c.id)}" aria-label="Filter ${esc(c.label)}">${opt("", "All", !v)}${vals.map((x) => opt(x, x, x === v)).join("")}</select></th>`;
+    const vals = copMsVals(base.flatMap((r) => { if (!c.fvList) return [c.fv(r)]; const l = c.fvList(r); return l.length ? l : [""]; })
+      .concat(Array.isArray(v) ? v : []));
+    return `<th>${copMsBtn(c.id, c.label, vals, v)}</th>`;
   }).join("");
   const table = el(`<table><thead><tr class="hd">${head}</tr><tr class="flt">${fil}</tr></thead><tbody></tbody></table>`);
   const tb = table.querySelector("tbody");
@@ -2964,17 +3040,19 @@ function copWireTable(root, isActive) {
     th.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); sortBy(th.dataset.sort); } });
   });
   let t = null;
-  root.querySelectorAll(".copx-cf").forEach((inp) => {
+  root.querySelectorAll("input.copx-cf").forEach((inp) => {
     const id = inp.dataset.cf;
     const apply = () => {
       st.f[id] = inp.value; copRerender();
-      if (inp.tagName === "INPUT") {
-        const n = document.querySelector(`.copx-cf[data-cf="${CSS.escape(id)}"]`);
-        if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
-      }
+      const n = document.querySelector(`.copx-cf[data-cf="${CSS.escape(id)}"]`);
+      if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
     };
-    if (inp.tagName === "SELECT") inp.addEventListener("change", apply);
-    else inp.addEventListener("input", () => { clearTimeout(t); t = setTimeout(apply, 300); });
+    inp.addEventListener("input", () => { clearTimeout(t); t = setTimeout(apply, 300); });
+  });
+  copMsWire(root, (id) => st.f[id], (id, list) => {
+    st.f[id] = list; copRerender();
+    const n = document.querySelector(`.copx-ms[data-cf="${CSS.escape(id)}"]`);
+    if (n) n.focus();
   });
   // keep the filter row pinned just under the header row
   const hd = root.querySelector(".copx-tbl tr.hd");

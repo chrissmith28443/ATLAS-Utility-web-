@@ -13,6 +13,15 @@
 
 const ATLAS_CHANGELOG = [
   {
+    version: "2.9.54",
+    title: "Column filters: pick more than one value",
+    notes: [
+      "The drop-down column filters (Status, TTI POC, Step and the others with a list) now open a list of tick boxes, so you can pick several values — or untick just one, e.g. every status except Cancelled. Select all / Clear all at the top, then Apply.",
+      "The filter shows what's picked: All, the one value, \"All but …\", or \"3 of 7\". Blank cells can be picked as (Blank).",
+      "Works on the Shipments tables (In progress, Closed audit, Cancelled), the Tracker, and the Procurement, Property and PLS tables.",
+    ],
+  },
+  {
     version: "2.9.53",
     title: "Shipments: cancelled requests have their own tab",
     notes: [

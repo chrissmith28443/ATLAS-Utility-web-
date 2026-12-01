@@ -1565,22 +1565,46 @@ function mxrSummaries(st, have) {
   const out = [], start = st.start || null, end = st.end || null;
   const inWin = (d) => { if (!d) return false; const iso = xtIso(d); return (!start || iso >= start) && (!end || iso <= end); };
   const gone = (s) => /^cancel/i.test(norm(s)) || /^draft/i.test(norm(s));
+  // tally: one row per key value; rows.groups[key] keeps the records behind each row (for the row lists).
   const tally = (list, key, cells) => {
     const m = {};
     for (const r of list) { const k = norm(key(r)) || "(none)"; (m[k] = m[k] || []).push(r); }
-    return Object.entries(m).map(([k, rs]) => [k].concat(cells(rs))).sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])));
+    const rows = Object.entries(m).map(([k, rs]) => [k].concat(cells(rs))).sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])));
+    rows.groups = m;
+    return rows;
   };
   const cost = (rs) => Math.round(rs.reduce((a, r) => a + (r.cost || 0), 0) * 100) / 100;
+  const dmy = (d) => (d ? mxsDmy(d) : "");
+  const money2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+  /* Row lists ("how counted"): for each summary row, the records behind it. `recsOf(row)`
+     gives them, `cells(rec)` turns one into a line; `money` = detail columns shown as $. */
+  const detail = (rows, cols, recsOf, cells, sortKey, money) => ({ cols, money: money || [],
+    rows: rows.map((r) => (recsOf(r) || []).slice().sort((a, b) => copCmp(sortKey(a), sortKey(b))).map(cells)) });
   let pmr = null;
   if (have.SRF) {
     pmr = pmrRun(AppState.grid, start, end);
-    out.push({ k: "srf_dest", t: "SRF by destination", cols: ["Country of Destination", "SRFs"], rows: pmr.location_rows },
-      { k: "srf_mode", t: "SRF by shipping mode", cols: ["Shipping Mode", "SRFs"], rows: pmr.mode_rows },
-      { k: "srf_cost", t: "SRF cost by program", cols: ["CTR Program", "SRFs", "Total Cost (USD)"], rows: pmr.cost_rows, money: [2] },
-      { k: "srf_value", t: "SRF cargo value by program", cols: ["CTR Program", "SRFs", "Value of Cargo (USD)"], rows: pmr.value_rows, money: [2] });
-    // Attachments uploaded to SRFs in the period (ATLAS "Created At"), by type: files and SRFs.
     if (!MxSrf._b || MxSrf._b.grid !== AppState.grid) MxSrf._b = { grid: AppState.grid, all: (typeof copBuildAll === "function" ? copBuildAll() : null) };
     const b = MxSrf._b.all || { active: [], closed: [] };
+    // The SRF tables come from pmrRun (its WMTR lists per row); look each WMTR up for its details.
+    const byW = {};
+    for (const r of b.active.concat(b.closed)) byW[norm(r.wmtr)] = r;
+    const srf = (w) => { const r = byW[norm(w)], f = r ? r.rec.f : {}; return { w, num: r ? r.num : pmrWmtrSortKey(w), f }; };
+    const srfs = (list) => (list || []).map(srf);
+    const dd = (x) => dmy(xtParseDate(x.f["delivery date"]));
+    const byNum = (x) => x.num;
+    out.push({ k: "srf_dest", t: "SRF by destination", cols: ["Country of Destination", "SRFs"], rows: pmr.location_rows,
+        detail: detail(pmr.location_rows, ["SRF", "Delivery Date", "Shipping Mode", "CTR Program"], (r) => srfs(pmr.location_wmtrs[r[0]]),
+          (x) => [mxsIdShort(x.w), dd(x), norm(x.f["identify shipment as"]), norm(x.f["ctr program"])], byNum) },
+      { k: "srf_mode", t: "SRF by shipping mode", cols: ["Shipping Mode", "SRFs"], rows: pmr.mode_rows,
+        detail: detail(pmr.mode_rows, ["SRF", "Delivery Date", "Identify Shipment As", "Country of Destination"], (r) => srfs(pmr.mode_wmtrs[r[0]]),
+          (x) => [mxsIdShort(x.w), dd(x), norm(x.f["identify shipment as"]), norm(x.f["country of destination"])], byNum) },
+      { k: "srf_cost", t: "SRF cost by program", cols: ["CTR Program", "SRFs", "Total Cost (USD)"], rows: pmr.cost_rows, money: [2],
+        detail: detail(pmr.cost_rows, ["SRF", "Delivery Date", "Country of Destination", "Total Cost (USD)"], (r) => srfs(pmr.program_wmtrs[r[0]]),
+          (x) => [mxsIdShort(x.w), dd(x), norm(x.f["country of destination"]), money2(toFloat(x.f["total cost in usd"]))], byNum, [3]) },
+      { k: "srf_value", t: "SRF cargo value by program", cols: ["CTR Program", "SRFs", "Value of Cargo (USD)"], rows: pmr.value_rows, money: [2],
+        detail: detail(pmr.value_rows, ["SRF", "Delivery Date", "Country of Destination", "Value of Cargo (USD)"], (r) => srfs(pmr.program_wmtrs[r[0]]),
+          (x) => [mxsIdShort(x.w), dd(x), norm(x.f["country of destination"]), money2(toFloat(x.f["value of cargo (usd)"]))], byNum, [3]) });
+    // Attachments uploaded to SRFs in the period (ATLAS "Created At"), by type: files and SRFs.
     const att = {};
     for (const r of b.active.concat(b.closed)) {
       for (const a of r.rec.att || []) {
@@ -1601,22 +1625,35 @@ function mxrSummaries(st, have) {
   const D = (have.PR || have.PLS) ? pmData() : null;
   if (have.PR) {
     const prs = D.prs.filter((p) => !gone(p.status) && inWin(p.delivDate || (p.closed ? p.closedDate : null)));
-    out.push({ k: "pr_prog", t: "PR by program", cols: ["CTR Program", "PRs", "Total Cost (USD)"], rows: tally(prs, (p) => p.program, (rs) => [rs.length, cost(rs)]), money: [2] });
+    const rows = tally(prs, (p) => p.program, (rs) => [rs.length, cost(rs)]);
+    out.push({ k: "pr_prog", t: "PR by program", cols: ["CTR Program", "PRs", "Total Cost (USD)"], rows, money: [2],
+      detail: detail(rows, ["PR", "Delivered / Closed", "Title", "Status", "Total Cost (USD)"], (r) => rows.groups[r[0]],
+        (p) => [mxsIdShort(p.wmtr), dmy(p.delivDate || (p.closed ? p.closedDate : null)), p.title, p.status, money2(p.cost)], (p) => p.wmtr, [4]) });
   }
   if (have.PLS) {
     const pls = D.pls.filter((p) => !/^cancelled$/i.test(p.status) && p.lane !== "draft" && inWin(p.start));
-    out.push({ k: "pls_prog", t: "PLS by program", cols: ["CT Funding Program", "PLS", "Participants", "Total Cost (USD)"],
-        rows: tally(pls, (p) => p.program, (rs) => [rs.length, rs.reduce((a, r) => a + r.travelers, 0), cost(rs)]), money: [3] },
-      { k: "pls_dest", t: "PLS by destination", cols: ["Destination Country", "PLS", "Total Cost (USD)"], rows: tally(pls, (p) => p.country, (rs) => [rs.length, cost(rs)]), money: [2] });
+    const byProg = tally(pls, (p) => p.program, (rs) => [rs.length, rs.reduce((a, r) => a + r.travelers, 0), cost(rs)]);
+    const byDest = tally(pls, (p) => p.country, (rs) => [rs.length, cost(rs)]);
+    out.push({ k: "pls_prog", t: "PLS by program", cols: ["CT Funding Program", "PLS", "Participants", "Total Cost (USD)"], rows: byProg, money: [3],
+        detail: detail(byProg, ["PLS", "Start Date", "Team / Event", "Destination", "Participants", "Total Cost (USD)"], (r) => byProg.groups[r[0]],
+          (p) => [p.wmtr, dmy(p.start), p.title, p.country, p.travelers, money2(p.cost)], (p) => p.wmtr, [5]) },
+      { k: "pls_dest", t: "PLS by destination", cols: ["Destination Country", "PLS", "Total Cost (USD)"], rows: byDest, money: [2],
+        detail: detail(byDest, ["PLS", "Start Date", "Team / Event", "CT Funding Program", "Total Cost (USD)"], (r) => byDest.groups[r[0]],
+          (p) => [p.wmtr, dmy(p.start), p.title, p.program, money2(p.cost)], (p) => p.wmtr, [4]) });
     const svc = {};
-    for (const p of pls) for (const s of p.services) { const x = (svc[s.name] = svc[s.name] || [0, 0]); x[0]++; x[1] += s.n; }
-    out.push({ k: "pls_svc", t: "PLS services", cols: ["Service", "PLS using it", "Line items"], rows: Object.entries(svc).map(([k, v]) => [k, v[0], v[1]]).sort((a, b) => b[1] - a[1]) });
+    for (const p of pls) for (const s of p.services) { const x = (svc[s.name] = svc[s.name] || [0, 0, []]); x[0]++; x[1] += s.n; x[2].push({ p, n: s.n }); }
+    const svcRows = Object.entries(svc).map(([k, v]) => [k, v[0], v[1]]).sort((a, b) => b[1] - a[1]);
+    out.push({ k: "pls_svc", t: "PLS services", cols: ["Service", "PLS using it", "Line items"], rows: svcRows,
+      detail: detail(svcRows, ["PLS", "Start Date", "Team / Event", "Line items"], (r) => svc[r[0]][2],
+        (x) => [x.p.wmtr, dmy(x.p.start), x.p.title, x.n], (x) => x.p.wmtr) });
   }
   const lang = (have.IR || have.DTR) ? mxlangRecords() : [];
   if (lang.length) {
     const inP = lang.filter((r) => !gone(r.status) && (r.type === "ir" ? inWin(r.start) : inWin(r.done)));
-    out.push({ k: "lang_prog", t: "IR / DTR by program", cols: ["CT Funding Program", "IR", "DTR", "Total Cost (USD)"],
-      rows: tally(inP, (r) => r.program, (rs) => [rs.filter((r) => r.type === "ir").length, rs.filter((r) => r.type === "dtr").length, cost(rs)]).sort((a, b) => (b[1] + b[2]) - (a[1] + a[2])), money: [3] });
+    const rows = tally(inP, (r) => r.program, (rs) => [rs.filter((r) => r.type === "ir").length, rs.filter((r) => r.type === "dtr").length, cost(rs)]).sort((a, b) => (b[1] + b[2]) - (a[1] + a[2]));
+    out.push({ k: "lang_prog", t: "IR / DTR by program", cols: ["CT Funding Program", "IR", "DTR", "Total Cost (USD)"], rows, money: [3],
+      detail: detail(rows, ["Request", "Type", "Date counted", "Title", "Total Cost (USD)"], (r) => rows.groups[r[0]],
+        (x) => [x.wmtr, x.type.toUpperCase(), x.type === "ir" ? `Start ${dmy(x.start)}` : `Completed ${dmy(x.done)}`, x.title, money2(x.cost)], (x) => x.wmtr, [4]) });
   }
   // Cancelled requests submitted in the period, every service.
   const can = [];
@@ -1704,10 +1741,11 @@ function mxrDraw(box) {
         const d = cur.detail.rows[ri] || [];
         return `<tr class="mxr-dr" data-dr="${ri}" tabindex="0" role="button" aria-expanded="false" title="Show the ${d.length} counted">${td}</tr>
           <tr class="mxr-dd" hidden><td colspan="${r.length}"><div class="mxs-list"><table>
-            <tr>${cur.detail.cols.map((c) => `<td class="dt"><b>${esc(c)}</b></td>`).join("")}</tr>
-            ${d.map((x) => `<tr>${x.map((v, i) => `<td class="${i === 0 ? "id" : i === 1 ? "dt" : ""}">${esc(v || "—")}</td>`).join("")}</tr>`).join("")}</table></div></td></tr>`;
+            <tr>${cur.detail.cols.map((c, i) => `<td class="${(cur.detail.money || []).indexOf(i) !== -1 || (d[0] && typeof d[0][i] === "number") ? "num" : "dt"}"><b>${esc(c)}</b></td>`).join("")}</tr>
+            ${d.map((x) => `<tr>${x.map((v, i) => `<td class="${i === 0 ? "id" : typeof v === "number" ? "num" : i === 1 ? "dt" : ""}">${esc((cur.detail.money || []).indexOf(i) !== -1 ? pmMoney(Number(v) || 0, true) : v === 0 ? "0" : (v || "—"))}</td>`).join("")}</tr>`).join("")
+              || `<tr><td>None in this period.</td></tr>`}</table></div></td></tr>`;
       }).join("")}</tbody></table></div>
-      ${cur.detail ? `<div class="mxs-foot"><span>Click a row to see every attachment it counts. Download .xlsx includes them all on a second tab.</span></div>` : ""}`
+      ${cur.detail ? `<div class="mxs-foot"><span>Click a row to see exactly what it counts. Download .xlsx lists them all on a second tab, How counted.</span></div>` : ""}`
     : `<div class="mxs-empty">Nothing in this period.</div>`;
   const p = sums.pmr;
   const fixN = p ? p.no_nlt_count + p.missing_mode_count + p.unknown_mode_count + p.missing_dest_count + p.missing_program_count : 0;

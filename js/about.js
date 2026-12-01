@@ -13,6 +13,15 @@
 
 const ATLAS_CHANGELOG = [
   {
+    version: "2.9.57",
+    title: "PMR: every summary report shows how each row was counted",
+    notes: [
+      "PMR ▸ Summary data: click a row in any report to see the requests behind it — SRF by destination, mode, cost and cargo value (SRF, delivery date and the fields used), PR by program, PLS by program, destination and service, and IR / DTR by program (with the date that put each in the period and its cost).",
+      "Download .xlsx has a second tab, How counted, with every request behind every row.",
+      "The Cancelled report is already one row per request, so it's unchanged.",
+    ],
+  },
+  {
     version: "2.9.56",
     title: "PMR: see exactly what each attachment count is made of",
     notes: [

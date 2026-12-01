@@ -1586,13 +1586,17 @@ function mxrSummaries(st, have) {
       for (const a of r.rec.att || []) {
         if ((start || end) && !inWin(a.at)) continue;
         const k = norm(a.type) || "(no type)";
-        const x = (att[k] = att[k] || { n: 0, srfs: new Set() });
+        const x = (att[k] = att[k] || { n: 0, srfs: new Set(), list: [] });
         x.n++; x.srfs.add(r.wmtr);
+        x.list.push({ num: r.num, at: a.at, row: [mxsIdShort(r.wmtr), a.at ? mxsDmy(a.at) : "", norm(a.file), norm(r.status)] });
       }
     }
+    const attSorted = Object.entries(att).sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0]));
     out.push({ k: "srf_att", t: "SRF attachments by type", cols: ["Attachment Type", "Files", "SRFs"],
-      rows: Object.entries(att).map(([k, x]) => [MXR_ATT_ABBR[k] ? `${k} (${MXR_ATT_ABBR[k]})` : k, x.n, x.srfs.size])
-        .sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]))) });
+      rows: attSorted.map(([k, x]) => [MXR_ATT_ABBR[k] ? `${k} (${MXR_ATT_ABBR[k]})` : k, x.n, x.srfs.size]),
+      // How each count was reached: every attachment counted, per row (click a row to see it).
+      detail: { cols: ["SRF", "Created At", "File Name", "SRF Status"],
+        rows: attSorted.map(([, x]) => x.list.sort((a, b) => a.num - b.num || (a.at ? a.at.getTime() : 0) - (b.at ? b.at.getTime() : 0)).map((y) => y.row)) } });
   }
   const D = (have.PR || have.PLS) ? pmData() : null;
   if (have.PR) {
@@ -1694,7 +1698,16 @@ function mxrDraw(box) {
   const cur = tabs.find((t) => t.k === MxPmr.sum);
   const fmt = (t, i, v) => ((t.money || []).indexOf(i) !== -1 ? pmMoney(Number(v) || 0, true) : v == null ? "" : String(v));
   const sumTbl = !cur ? "" : cur.rows.length ? `<div class="copx-tbl"><table><thead><tr>${cur.cols.map((c, i) => `<th class="${i && typeof cur.rows[0][i] === "number" ? "num" : ""}">${esc(c)}</th>`).join("")}</tr></thead>
-      <tbody>${cur.rows.map((r) => `<tr>${r.map((v, i) => `<td class="${typeof v === "number" ? "num" : ""}">${esc(fmt(cur, i, v))}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`
+      <tbody>${cur.rows.map((r, ri) => {
+        const td = r.map((v, i) => `<td class="${typeof v === "number" ? "num" : ""}">${i === 0 && cur.detail ? `<span class="mxs-chev" aria-hidden="true">›</span> ` : ""}${esc(fmt(cur, i, v))}</td>`).join("");
+        if (!cur.detail) return `<tr>${td}</tr>`;
+        const d = cur.detail.rows[ri] || [];
+        return `<tr class="mxr-dr" data-dr="${ri}" tabindex="0" role="button" aria-expanded="false" title="Show the ${d.length} counted">${td}</tr>
+          <tr class="mxr-dd" hidden><td colspan="${r.length}"><div class="mxs-list"><table>
+            <tr>${cur.detail.cols.map((c) => `<td class="dt"><b>${esc(c)}</b></td>`).join("")}</tr>
+            ${d.map((x) => `<tr>${x.map((v, i) => `<td class="${i === 0 ? "id" : i === 1 ? "dt" : ""}">${esc(v || "—")}</td>`).join("")}</tr>`).join("")}</table></div></td></tr>`;
+      }).join("")}</tbody></table></div>
+      ${cur.detail ? `<div class="mxs-foot"><span>Click a row to see every attachment it counts. Download .xlsx includes them all on a second tab.</span></div>` : ""}`
     : `<div class="mxs-empty">Nothing in this period.</div>`;
   const p = sums.pmr;
   const fixN = p ? p.no_nlt_count + p.missing_mode_count + p.unknown_mode_count + p.missing_dest_count + p.missing_program_count : 0;
@@ -1748,8 +1761,29 @@ function mxrDraw(box) {
   const tsv = () => [cur.cols.join("\t")].concat(cur.rows.map((r) => r.map((v) => (v == null ? "" : String(v))).join("\t"))).join("\n");
   const cs = box.querySelector("#mxrCopySum"); if (cs) cs.addEventListener("click", () => copy(tsv()));
   const xl = box.querySelector("#mxrXlsx");
+  box.querySelectorAll("tr.mxr-dr").forEach((tr) => {
+    const flip = () => {
+      const dd = tr.nextElementSibling, open = dd.hidden;
+      dd.hidden = !open; tr.classList.toggle("open", open); tr.setAttribute("aria-expanded", String(open));
+    };
+    tr.addEventListener("click", flip);
+    tr.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flip(); } });
+  });
   if (xl) xl.addEventListener("click", () => {
-    try { pmrDownloadXlsxB64(pmrWriteSectionWorkbook(cur.t, cur.cols, cur.rows), `PMR - ${cur.t.replace(/\//g, "-")}_${pmrStamp()}.xlsx`); say("Downloaded."); }
+    try {
+      let b64 = pmrWriteSectionWorkbook(cur.t, cur.cols, cur.rows);
+      if (cur.detail) {
+        // Second tab: every item behind the counts, labelled with its row.
+        const wb = XLSX.read(b64, { type: "base64" });
+        const aoa = [[cur.cols[0]].concat(cur.detail.cols)];
+        cur.rows.forEach((r, i) => { for (const x of cur.detail.rows[i] || []) aoa.push([r[0]].concat(x)); });
+        const ws = XLSX.utils.aoa_to_sheet(aoa);
+        ws["!cols"] = aoa[0].map((c, i) => ({ wch: Math.min(Math.max(...aoa.map((x) => String(x[i] == null ? "" : x[i]).length)) + 2, 60) }));
+        XLSX.utils.book_append_sheet(wb, ws, "How counted");
+        b64 = XLSX.write(wb, { type: "base64", bookType: "xlsx" });
+      }
+      pmrDownloadXlsxB64(b64, `PMR - ${cur.t.replace(/\//g, "-")}_${pmrStamp()}.xlsx`); say("Downloaded.");
+    }
     catch (e) { console.error(e); say(`Couldn't build the file: ${e.message || e}`); }
   });
   const wb = box.querySelector("#mxrWb");
@@ -2150,6 +2184,12 @@ const MXS_CSS = `
 .mxr-rep:hover{border-color:var(--ax-blue);color:var(--ax-blue)}
 .mxr-rep.on{background:var(--ax-blue);border-color:var(--ax-blue);color:#fff}
 .mxr-rep:focus-visible{outline:2px solid var(--ax-blue);outline-offset:2px}
+.mxr-dr{cursor:pointer}
+.mxr-dr:hover,.mxr-dr:focus-visible{background:var(--ax-soft);outline:0}
+.mxr-dr .mxs-chev{display:inline-block;transition:transform .15s}
+.mxr-dr.open .mxs-chev{transform:rotate(90deg)}
+.mxr-dd>td{padding:4px 10px 12px 28px;background:var(--ax-soft)}
+.mxr-dd .mxs-list{max-height:360px;overflow:auto}
 .mxr-fix{margin-top:10px;font-size:12px}
 .mxr-fix>summary{cursor:pointer;color:var(--ax-amber);font-weight:600}
 .mxr-msg{display:block;min-height:16px;margin-top:6px;font-size:12px;color:var(--ax-muted)}

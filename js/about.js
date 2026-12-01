@@ -13,6 +13,14 @@
 
 const ATLAS_CHANGELOG = [
   {
+    version: "2.9.56",
+    title: "PMR: see exactly what each attachment count is made of",
+    notes: [
+      "PMR ▸ Summary data ▸ SRF attachments by type: click a row to see every attachment it counts — the SRF, the Created At date, the file name and the SRF's status. Click again to close it.",
+      "Download .xlsx now has a second tab, How counted, listing every attachment behind every count.",
+    ],
+  },
+  {
     version: "2.9.55",
     title: "PMR: SRF attachments by type",
     notes: [

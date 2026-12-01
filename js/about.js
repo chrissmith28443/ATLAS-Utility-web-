@@ -13,6 +13,18 @@
 
 const ATLAS_CHANGELOG = [
   {
+    version: "2.9.59",
+    title: "New: Driver Vetting Check (General Tools)",
+    notes: [
+      "General Tools › Driver Vetting Check: every driver, vendor and vehicle on the PLS and IR Ground Transportation Lists, checked against the Driver Safety Program spreadsheet (Drivers Vetting Sheet). Drivers in ATLAS who aren't on the sheet come first.",
+      "Drop the latest vetting sheet in the tool's box each time. It's read by its column names on every tab, so a changed layout still works. It's kept for this session only.",
+      "PLS and IR pull from ATLAS when the tool opens. Away from ATLAS, drop the PLS / IR UDQ exports in the same box.",
+      "Also flags names spelled differently, drivers on the sheet under another company, plates not on the sheet (or one character off), make / model differences and licences that expired before the trip.",
+      "Views: By request and Unvetted drivers; filter by issue type, TTI POC and trip date. Export to Excel adds the vetting sheet as read and how each check works.",
+      "Settings › ATLAS data source › Adjust API settings: new Driver vetting PLS UDQ and Driver vetting IR UDQ boxes. Blank, or if one fails, the check uses the normal PLS / IR UDQ.",
+    ],
+  },
+  {
     version: "2.9.58",
     title: "Relief codes for every metric and flag",
     notes: [

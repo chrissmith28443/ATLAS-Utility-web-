@@ -74,6 +74,7 @@ const TOOLS = [
   { id: "invgen",   group: "Property management",label: "Inventory List Export", needs: "property", needsGrid: true, ready: true  },
   { id: "propo",    group: "Property management",label: "Purchase Order",       needs: "none",     ready: true  },
   { id: "invconv",  group: "General Tools",      label: "Inventory Crosswalk",  needs: "none",     ready: true  },
+  { id: "drvvet",   group: "General Tools",      label: "Driver Vetting Check", needs: "none",     ready: true  },
   // Compliance Search is hidden while the bundled history index is empty (the
   // TRLS I / TRLS II data was pulled out of js/data/history_index.js — shipping
   // it in the JS made it searchable). Restore this line to bring the tool back
@@ -1042,15 +1043,16 @@ function renderWorkspace() {
   else if (AppState.activeTool === "xmastree") renderXmasTreeWorkspace(ws);
   else if (AppState.activeTool === "search") renderSearchWorkspace(ws);
   else if (AppState.activeTool === "invconv") renderInvConvWorkspace(ws);
+  else if (AppState.activeTool === "drvvet") renderDrvVetWorkspace(ws);
   else if (AppState.activeTool === "invgen") renderInvGenWorkspace(ws);
   // COP hub tools get the hub's tab bar above their own panel.
   if (typeof copIsHubTool === "function" && copIsHubTool(AppState.activeTool)) ws.insertBefore(copHubTabs(), ws.firstChild);
   // The Christmas Tree has its own per-service UDQ drop targets, so hide the main drop
   // zone while it's active — stops UDQs being dropped into the wrong window. Uses its
   // own class so it doesn't disturb the user's loader-view (show/hide) preference.
-  // Inventory Crosswalk has its own drop zone too.
+  // Inventory Crosswalk and the Driver Vetting Check have their own drop zones too.
   document.body.classList.toggle("xt-hide-dropzone",
-    AppState.activeTool === "xmastree" || AppState.activeTool === "invconv" ||
+    AppState.activeTool === "xmastree" || AppState.activeTool === "invconv" || AppState.activeTool === "drvvet" ||
     AppState.activeTool === "proc" || AppState.activeTool === "prop" || AppState.activeTool === "pls" ||
     // The Dashboard has its own drop box under the tab bar (cop.js) — one drop target, not two.
     // Connected to ATLAS, the Dashboard pulls its own data: no drop zone at all.

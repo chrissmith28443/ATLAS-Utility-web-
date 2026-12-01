@@ -6,7 +6,7 @@
    ========================================================================= */
 // Renamed for the security fix: activate deletes every older cache, which also
 // removes any ATLAS API responses an earlier version had stored.
-const CACHE = "atlas-cache-v2.9.58-relief-codes";
+const CACHE = "atlas-cache-v2.9.59-driver-vetting";
 const SCOPE_PATH = new URL(self.registration.scope).pathname;   // e.g. "/_acf/"
 const RUNTIME_HOSTS = ["cdn.sheetjs.com", "cdnjs.cloudflare.com", "cdn.jsdelivr.net", "fonts.googleapis.com", "fonts.gstatic.com"];
 const APP_SHELL = [
@@ -14,20 +14,20 @@ const APP_SHELL = [
   "icons/icon-192.png", "icons/icon-512.png", "icons/icon-512-maskable.png", "icons/apple-touch-icon.png", "icons/favicon-32.png", "icons/atlas-logo.png?v=62",
   "css/app.css?v=111",
   "js/vendor/xlsx.full.min.js", "js/vendor/jszip.min.js", "js/vendor/pdf-lib.min.js", "js/vendor/pptxgen.min.js",
-  "js/app.js?v=135",
+  "js/app.js?v=136",
   "js/assets.js?v=64",
-  "js/about.js?v=246",
+  "js/about.js?v=247",
   "js/a11y.js?v=61",
   "js/backup.js?v=71",
-  "js/constants.js?v=237",
+  "js/constants.js?v=238",
   "js/dangerous_goods.js?v=69",
   "js/metrics_dashboard.js?v=107",
   "js/pwa.js?v=63",
   "js/audit.js?v=62",
   "js/formcache.js?v=65",
   "js/compare.js?v=66",
-  "js/json_udq.js?v=39",
-  "js/settings.js?v=83",
+  "js/json_udq.js?v=40",
+  "js/settings.js?v=84",
   "js/tools/ci.js?v=72",
   "js/tools/coreims.js?v=62",
   "js/tools/coreims_template.js?v=61",
@@ -74,6 +74,7 @@ const APP_SHELL = [
   "js/tools/pmdash.js?v=26",
   "js/tools/mgmt.js?v=6",
   "js/tools/invconv.js?v=4",
+  "js/tools/drvvet.js?v=1",
   "js/tools/invgen.js?v=3",
   "js/udq.js?v=72",
   "js/udq_tools.js?v=64",

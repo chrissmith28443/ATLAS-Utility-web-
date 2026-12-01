@@ -73,10 +73,14 @@ const ATLAS_UDQ_CONFIG = {
       // A/P (2.9.49): Accounts Payable receipts — Paid to Date on the Management tab's Over $200K
       // report. Not created in ATLAS yet; until then drop the A/P export in the Dashboard drop box.
       ap: "",
+      // Driver vetting (2.9.58): PLS / IR UDQs trimmed to what General Tools › Driver Vetting Check
+      // reads (Ground Transportation List). Blank = it pulls the full PLS / IR UDQs above, which are
+      // also its fallback when one of these fails.
+      dvPls: "", dvIr: "",
     },
     prod: {                  // TODO: fill production UDQ IDs at publish
       srf: "", srfFast: "", pr: "", prFast: "", pmct: "", pmctFast: "", ws: "", wsFast: "",
-      pls: "", plsFast: "", ir: "", irFast: "", dtr: "", dtrFast: "", ap: "",
+      pls: "", plsFast: "", ir: "", irFast: "", dtr: "", dtrFast: "", ap: "", dvPls: "", dvIr: "",
     },
   },
 
@@ -249,8 +253,10 @@ function atlasIds() {
     property: pr,               // Property fetch
     pls:      pick("pls"),
     plsFast:  pick("plsFast"),
-    ir:       pick("ir"),       // recorded for future tools; nothing pulls these yet
+    ir:       pick("ir"),       // Driver Vetting Check; IR / DTR otherwise still dropped as exports
     dtr:      pick("dtr"),
+    dvPls:    pick("dvPls"),    // Driver Vetting Check's own PLS / IR UDQs (fall back to pls / ir)
+    dvIr:     pick("dvIr"),
     // Fast copies saved for later (only srfFast / plsFast are pulled today):
     prFast: pick("prFast"), pmctFast: pick("pmctFast"), wsFast: pick("wsFast"), irFast: pick("irFast"), dtrFast: pick("dtrFast"),
     ap:       pick("ap"),       // A/P receipts — Management › Over $200K report (2.9.49)

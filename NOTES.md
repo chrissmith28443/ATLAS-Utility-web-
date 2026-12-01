@@ -1228,3 +1228,15 @@ Arrived Warehouse or the warehouse actual date is filled.
 - Possible next: Onsite Support entries like "Angelika Thomasson" are linguists — Onsite isn't matched against the
   Linguist List (only Interpretation, Translation, A/P).
 - Drop-box title now wraps instead of running under the chips on narrow screens (app.css).
+
+## Driver Vetting Check (General Tools) — released 2.9.59 (2026-12-01)
+- js/tools/drvvet.js (TOOLS id "drvvet"). PLS + IR Ground Transportation List lines (Vendor Name, Driver Name,
+  Vehicle Make/Model, Vehicle Tag Number, From Date) vs the Drivers Vetting Sheet (Driver Safety Program), dropped
+  each run, session only (licence numbers). Sheet read by header name on every tab (dvReadVetting / DV_HDR);
+  sample file had tabs COUNTRIES (231 drivers, company/driver/vehicle/plate/expiry) and JORDAN (5 names only).
+- ATLAS pull: Settings › Driver vetting PLS / IR UDQ (atlasIds().dvPls / dvIr, built-in blank) → else pls / ir UDQ →
+  else Dashboard's PmPls.full / dropped exports. JSON keys matched loosely (dvPick) — driver field names in the PLS /
+  IR JSON NOT yet confirmed against a real sample (driverName / vehicleMakeModel / vehicleTagNumber guessed).
+- 1 Dec sample (trips from 1 Jan 2026, no cancelled/draft): 176 requests, 978 lines, 158 drivers not on the sheet,
+  450 rows. Results identical from the exports and from a simulated JSON pull.
+- Still to confirm: PLS / IR JSON driver field names (need a real sample); whether to ignore Uber / rental / fuel vendors.

@@ -13,6 +13,14 @@
 
 const ATLAS_CHANGELOG = [
   {
+    version: "2.9.55",
+    title: "PMR: SRF attachments by type",
+    notes: [
+      "PMR ▸ Summary data has a new report, SRF attachments by type: how many of each attachment type (CIV, PKL, SLI, AES, POD …) were uploaded to SRFs in the picked period, by the attachment's Created At date in ATLAS.",
+      "Files is the number of attachments of that type, and SRFs is how many different SRFs they're on. Copy and Download .xlsx work as for the other reports.",
+    ],
+  },
+  {
     version: "2.9.54",
     title: "Column filters: pick more than one value",
     notes: [

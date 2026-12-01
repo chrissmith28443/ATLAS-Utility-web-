@@ -1554,6 +1554,12 @@ function mxrGroups(have) {
     { t: "IR / DTR", on: have.IR || have.DTR, defs: MXG_METRICS, run: (s, e) => mxgCompute(s, e).S },
   ].filter((g) => g.on);
 }
+/* Short names for the common ATLAS attachment types (SRF attachments by type). */
+const MXR_ATT_ABBR = {
+  "Commercial/Proforma Invoices": "CIV", "Packing List": "PKL", "Shippers Letter of Instructions": "SLI",
+  "Proof of Delivery": "POD", "Purchase Order": "PO",
+  "Dangerous Goods Declaration": "DGD", "Carrier waybills": "AWB", "Bills of Lading": "BOL", "House waybills": "HAWB",
+};
 /** Summary tables behind the deck's summary slides: [{ k, t, cols, rows, money: [col…] }]. */
 function mxrSummaries(st, have) {
   const out = [], start = st.start || null, end = st.end || null;
@@ -1572,6 +1578,21 @@ function mxrSummaries(st, have) {
       { k: "srf_mode", t: "SRF by shipping mode", cols: ["Shipping Mode", "SRFs"], rows: pmr.mode_rows },
       { k: "srf_cost", t: "SRF cost by program", cols: ["CTR Program", "SRFs", "Total Cost (USD)"], rows: pmr.cost_rows, money: [2] },
       { k: "srf_value", t: "SRF cargo value by program", cols: ["CTR Program", "SRFs", "Value of Cargo (USD)"], rows: pmr.value_rows, money: [2] });
+    // Attachments uploaded to SRFs in the period (ATLAS "Created At"), by type: files and SRFs.
+    if (!MxSrf._b || MxSrf._b.grid !== AppState.grid) MxSrf._b = { grid: AppState.grid, all: (typeof copBuildAll === "function" ? copBuildAll() : null) };
+    const b = MxSrf._b.all || { active: [], closed: [] };
+    const att = {};
+    for (const r of b.active.concat(b.closed)) {
+      for (const a of r.rec.att || []) {
+        if ((start || end) && !inWin(a.at)) continue;
+        const k = norm(a.type) || "(no type)";
+        const x = (att[k] = att[k] || { n: 0, srfs: new Set() });
+        x.n++; x.srfs.add(r.wmtr);
+      }
+    }
+    out.push({ k: "srf_att", t: "SRF attachments by type", cols: ["Attachment Type", "Files", "SRFs"],
+      rows: Object.entries(att).map(([k, x]) => [MXR_ATT_ABBR[k] ? `${k} (${MXR_ATT_ABBR[k]})` : k, x.n, x.srfs.size])
+        .sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]))) });
   }
   const D = (have.PR || have.PLS) ? pmData() : null;
   if (have.PR) {

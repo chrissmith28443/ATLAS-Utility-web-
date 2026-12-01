@@ -6,7 +6,7 @@
    ========================================================================= */
 // Renamed for the security fix: activate deletes every older cache, which also
 // removes any ATLAS API responses an earlier version had stored.
-const CACHE = "atlas-cache-v2.9.60-pmr-by-service";
+const CACHE = "atlas-cache-v2.9.61-driver-vetting-dates";
 const SCOPE_PATH = new URL(self.registration.scope).pathname;   // e.g. "/_acf/"
 const RUNTIME_HOSTS = ["cdn.sheetjs.com", "cdnjs.cloudflare.com", "cdn.jsdelivr.net", "fonts.googleapis.com", "fonts.gstatic.com"];
 const APP_SHELL = [
@@ -16,10 +16,10 @@ const APP_SHELL = [
   "js/vendor/xlsx.full.min.js", "js/vendor/jszip.min.js", "js/vendor/pdf-lib.min.js", "js/vendor/pptxgen.min.js",
   "js/app.js?v=136",
   "js/assets.js?v=64",
-  "js/about.js?v=248",
+  "js/about.js?v=249",
   "js/a11y.js?v=61",
   "js/backup.js?v=71",
-  "js/constants.js?v=239",
+  "js/constants.js?v=240",
   "js/dangerous_goods.js?v=69",
   "js/metrics_dashboard.js?v=108",
   "js/pwa.js?v=63",
@@ -74,7 +74,7 @@ const APP_SHELL = [
   "js/tools/pmdash.js?v=26",
   "js/tools/mgmt.js?v=6",
   "js/tools/invconv.js?v=4",
-  "js/tools/drvvet.js?v=1",
+  "js/tools/drvvet.js?v=2",
   "js/tools/invgen.js?v=3",
   "js/udq.js?v=72",
   "js/udq_tools.js?v=64",

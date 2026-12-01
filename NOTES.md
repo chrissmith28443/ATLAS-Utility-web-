@@ -1239,4 +1239,6 @@ Arrived Warehouse or the warehouse actual date is filled.
   IR JSON NOT yet confirmed against a real sample (driverName / vehicleMakeModel / vehicleTagNumber guessed).
 - 1 Dec sample (trips from 1 Jan 2026, no cancelled/draft): 176 requests, 978 lines, 158 drivers not on the sheet,
   450 rows. Results identical from the exports and from a simulated JSON pull.
-- Still to confirm: PLS / IR JSON driver field names (need a real sample); whether to ignore Uber / rental / fuel vendors.
+- 2.9.61: checked against real PLS / IR UDQ JSON (1 Dec) — matches the exports line for line; trip date key is "dates" (fixed).
+  JSON also has free-text vehicleInformation (not in the export) — not read; no vetted names found in it.
+- Open: whether to ignore Uber / rental / fuel vendors.

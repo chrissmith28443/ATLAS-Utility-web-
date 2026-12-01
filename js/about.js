@@ -13,6 +13,13 @@
 
 const ATLAS_CHANGELOG = [
   {
+    version: "2.9.61",
+    title: "Driver Vetting Check: trip dates from the ATLAS pull",
+    notes: [
+      "Driver Vetting Check: when PLS / IR are pulled from ATLAS, each transport line now keeps its trip date, so the \"Trips from\" filter and the expired-licence check work the same as with a dropped export.",
+    ],
+  },
+  {
     version: "2.9.60",
     title: "PMR: one section per service, and show just one",
     notes: [

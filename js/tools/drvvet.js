@@ -476,7 +476,7 @@ function dvLinesFromJson(records, svc) {
         driver: drv == null ? "" : String(drv),
         vehicle: dvStr(dvPick(x, [/^vehiclemake(and|or)?model$/, /^vehicle(make|model|type|name)/, /^vehicle$/, /^makemodel$/])),
         plate: (() => { const p = dvPick(x, [/^vehicletag(number|no)?$/, /^(tag|plate|registration)(number|no)?$/, /(tag|plate|registration)/]); return p == null ? "" : String(p); })(),
-        date: dvDate(dvPick(x, [/^fromdate$/, /^startdate$/, /^servicedate$/, /^date$/])),
+        date: dvDate(dvPick(x, [/^fromdate$/, /^startdate$/, /^servicedate$/, /^dates?$/])),
       }));
     }
   }

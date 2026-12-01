@@ -13,6 +13,16 @@
 
 const ATLAS_CHANGELOG = [
   {
+    version: "2.9.60",
+    title: "PMR: one section per service, and show just one",
+    notes: [
+      "PMR now has a Show switch: All services, SRF, PR, PLS or IR / DTR. A service whose UDQ isn't loaded is greyed out.",
+      "Each service is its own card with a WMTR (blue) or PLS (teal) stripe and tag: its metric gauges, its Outcomes table, then its own Summary data reports. Nothing from one service sits inside another's section.",
+      "Cancelled is now a report inside each service, listing only that service's cancellations.",
+      "The SRF chart workbook button and the SRF data-gaps list sit in the SRF card. Copy outcomes copies the services shown, each under its name.",
+    ],
+  },
+  {
     version: "2.9.59",
     title: "New: Driver Vetting Check (General Tools)",
     notes: [

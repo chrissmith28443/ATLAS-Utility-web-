@@ -13,6 +13,17 @@
 
 const ATLAS_CHANGELOG = [
   {
+    version: "2.9.62",
+    title: "Driver Vetting Check: cleaner page",
+    notes: [
+      "The column headings stay clear when you scroll — the issue list no longer runs over them.",
+      "Three small totals up top (drivers not on the sheet, lines to check, requests checked); hover for the detail.",
+      "Issue types are one drop-down with tick boxes, grouped Not vetted / Check / Worth knowing, with Show all and Not vetted only.",
+      "Each row lists just the issue names; details that repeat the row are on hover. Licence dates and \"on the sheet under another company\" still show.",
+      "Slightly smaller text, more space between rows, a taller table, and Refresh from ATLAS is now the refresh icon.",
+    ],
+  },
+  {
     version: "2.9.61",
     title: "Driver Vetting Check: trip dates from the ATLAS pull",
     notes: [

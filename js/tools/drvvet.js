@@ -29,8 +29,11 @@ const DvUi = {
   off: {},                            // issue kinds switched off { kind: true }
   poc: "",                            // TTI POC filter ("" = all, "__none__" = no POC)
   view: "req",                        // "req" (by request) | "drv" (unvetted drivers)
+  kindsOpen: false,                   // the Issue types drop-down is open
 };
 const DV_LIST_MAX = 500;
+/* Issue details shown under the label; the rest repeat what the row already shows, so they're hover text. */
+const DV_SHOW_TEXT = new Set(["lic", "drvco", "vehco", "vehdrv"]);
 
 /* Issue kinds, worst first. lvl: red = not vetted, amber = check / fix, info = worth knowing. */
 const DV_KINDS = [
@@ -567,7 +570,7 @@ async function dvIngest(files) {
       msgs.push(`Vetting sheet: ${v.entries.length.toLocaleString()} entries from ${f.name}.`);
     } catch (e) { console.error(e); msgs.push(`Couldn't read ${f.name}: ${e.message || e}`); err = true; }
   }
-  DvUi.status = msgs.join(" "); DvUi.err = err;
+  DvUi.status = err ? msgs.join(" ") : ""; DvUi.err = err;     // what loaded shows in the chips
   dvRedraw();
 }
 
@@ -742,33 +745,56 @@ async function dvDownload(res) {
 /* ---------------- Workspace UI ---------------- */
 
 const DV_CSS = `
-.dv-src{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0 4px}
-.dv-chip{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:999px;padding:2px 10px;font-size:12px;color:var(--steel);background:var(--card)}
-.dv-chip.on{color:var(--ink);border-color:var(--cleared)}
+.dv-src{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:12px 0 0}
+.dv-chip{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:999px;padding:2px 9px;font-size:11.5px;color:var(--steel);background:var(--card)}
+.dv-chip.on{color:var(--ink)}
 .dv-chip.on::before{content:"\\2713";color:var(--cleared);font-weight:700}
 .dv-chip.bad{border-color:var(--warn);color:var(--warn)}
-.dv-opts{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:10px 0;font-size:13px}
-.dv-opts label{display:inline-flex;align-items:center;gap:6px}
-.dv-opts select,.dv-opts input[type=date]{font:inherit;font-size:12.5px;padding:3px 6px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:inherit}
-.dv-sum{font-size:13px;margin:4px 0 8px}
-.dv-sum b{font-size:15px}
-.dv-kinds{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
-.dv-k{cursor:pointer;border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:12px;background:var(--card);color:inherit;display:inline-flex;gap:6px;align-items:center}
-.dv-k i{width:8px;height:8px;border-radius:50%;display:inline-block}
-.dv-k.red i{background:var(--warn)} .dv-k.amber i{background:#D8A200} .dv-k.info i{background:var(--steel)}
-.dv-k.off{opacity:.45;text-decoration:line-through}
-.dv-k b{font-family:var(--mono);font-size:11.5px}
-.dv-view{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
-.dv-view button{border:0;background:var(--card);color:inherit;padding:4px 10px;font:inherit;font-size:12.5px;cursor:pointer}
-.dv-view button.on{background:var(--ink);color:#fff}
-table.dv-tbl td{vertical-align:top}
+.dv-src .btn.icon{padding:4px 7px;margin-left:2px}
+.dv-stats{display:flex;flex-wrap:wrap;gap:10px;margin:20px 0 0}
+.dv-stat{border:1px solid var(--line);border-radius:10px;padding:8px 14px;min-width:130px;background:var(--card)}
+.dv-stat b{display:block;font:650 18px/1.25 Inter,"Segoe UI",system-ui,sans-serif;color:var(--ink)}
+.dv-stat.red b{color:var(--warn)}
+.dv-stat span{font-size:11px;color:var(--steel)}
+.dv-bar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:16px 0 12px;font-size:12px}
+.dv-bar label{display:inline-flex;align-items:center;gap:6px;color:var(--steel)}
+.dv-bar select,.dv-bar input[type=date]{font:inherit;font-size:12px;padding:3px 6px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--ink)}
+.dv-bar input[type=checkbox]{accent-color:#1e5aa8}
+.dv-right{margin-left:auto;display:inline-flex;gap:10px;align-items:center}
+.dv-dd{position:relative}
+.dv-dd summary{list-style:none;cursor:pointer;border:1px solid var(--line);border-radius:7px;padding:3px 9px;background:var(--card);color:var(--ink);user-select:none}
+.dv-dd summary::-webkit-details-marker{display:none}
+.dv-dd summary::after{content:" \\25BE";color:var(--steel)}
+.dv-dd[open] summary{border-color:#1e5aa8}
+.dv-pop{position:absolute;z-index:20;top:calc(100% + 4px);left:0;min-width:310px;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12);padding:6px 0}
+.dv-pop h5{margin:8px 14px 2px;font:650 10.5px/1.3 Inter,"Segoe UI",system-ui,sans-serif;letter-spacing:.05em;text-transform:uppercase;color:var(--steel)}
+.dv-pop label{display:flex;align-items:center;gap:8px;padding:4px 14px;color:var(--ink);cursor:pointer;white-space:nowrap}
+.dv-pop label input{margin:0}
+.dv-pop label b{padding-left:16px}
+.dv-pop label:hover{background:color-mix(in srgb,var(--ink) 4%,var(--card))}
+.dv-pop label b{margin-left:auto;font:500 11px var(--mono);color:var(--steel)}
+.dv-pop .dv-all{display:flex;gap:14px;border-top:1px solid var(--line);margin-top:6px;padding:7px 14px 2px}
+.dv-pop .dv-all button{border:0;background:none;padding:0;color:#1e5aa8;font:inherit;font-size:11.5px;cursor:pointer}
+.dv-dot{width:7px;height:7px;border-radius:50%;display:inline-block;flex:none}
+.dv-dot.red{background:var(--warn)} .dv-dot.amber{background:#D8A200} .dv-dot.info{background:#9AA6B2}
+.dv-view{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.dv-view button{border:0;background:var(--card);color:var(--steel);padding:4px 11px;font:inherit;font-size:12px;cursor:pointer}
+.dv-view button.on{background:color-mix(in srgb,#1e5aa8 10%,var(--card));color:#1e5aa8;font-weight:600}
+.scrollwrap.dv-wrap{max-height:calc(100vh - 290px);min-height:320px;border:1px solid var(--line);border-radius:10px}
+table.dv-tbl{font-size:12px}
+table.dv-tbl th{z-index:2}
+table.dv-tbl td{padding:11px 12px;line-height:1.45}
+table.dv-tbl tbody tr:hover td{background:color-mix(in srgb,var(--ink) 2.5%,var(--card))}
+table.dv-tbl .nw{white-space:nowrap}
 table.dv-tbl .dv-iss{margin:0;padding:0;list-style:none}
-table.dv-tbl .dv-iss li{margin:0 0 2px;padding-left:12px;position:relative}
-table.dv-tbl .dv-iss li::before{content:"";position:absolute;left:0;top:6px;width:7px;height:7px;border-radius:50%}
-table.dv-tbl .dv-iss li.red::before{background:var(--warn)} table.dv-tbl .dv-iss li.amber::before{background:#D8A200} table.dv-tbl .dv-iss li.info::before{background:var(--steel)}
-table.dv-tbl .dv-iss small{color:var(--steel)}
-table.dv-tbl .dv-sub{color:var(--steel);font-size:11.5px}
+table.dv-tbl .dv-iss li{display:flex;gap:7px;align-items:baseline;margin:0 0 4px}
+table.dv-tbl .dv-iss li:last-child{margin:0}
+table.dv-tbl .dv-iss .dv-dot{transform:translateY(-1px)}
+table.dv-tbl .dv-iss li > div{white-space:nowrap}
+table.dv-tbl .dv-iss small{display:block;color:var(--steel);font-size:11px;white-space:normal;max-width:260px}
+table.dv-tbl .dv-sub{color:var(--steel);font-size:11px;margin-top:2px}
 `;
+let dvDocWired = false;
 
 function renderDrvVetWorkspace(container) {
   const res = dvCompute();
@@ -806,7 +832,7 @@ function renderDrvVetWorkspace(container) {
           ${chip(DvUi.sheet ? `Vetting sheet \u00b7 ${DvUi.sheet.entries.length.toLocaleString()} entries` : "Vetting sheet", have.sheet, sheetTip)}
           ${chip(pulling && !have.PLS ? "PLS \u00b7 pulling\u2026" : have.PLS ? `PLS \u00b7 ${DvUi.src.PLS.recs.toLocaleString()}` : "PLS", have.PLS, srcTip("PLS"), !have.PLS && DvUi.pull.done)}
           ${chip(pulling && !have.IR ? "IR \u00b7 pulling\u2026" : have.IR ? `IR \u00b7 ${DvUi.src.IR.recs.toLocaleString()}` : "IR", have.IR, srcTip("IR"), !have.IR && DvUi.pull.done)}
-          <button class="btn ghost" id="dvPull" type="button" title="Pull the PLS and IR UDQs from ATLAS again" ${pulling ? "disabled" : ""}>${pulling ? "Pulling\u2026" : "Refresh from ATLAS"}</button>
+          <button class="btn ghost icon" id="dvPull" type="button" title="${pulling ? "Pulling from ATLAS\u2026" : "Pull the PLS and IR UDQs from ATLAS again"}" aria-label="Refresh from ATLAS" ${pulling ? "disabled" : ""}>${typeof UI_REFRESH_SVG === "string" ? UI_REFRESH_SVG : "Refresh"}</button>
         </div>
         <div class="statusline ${DvUi.err ? "err" : ""}" id="dvStatus">${esc(DvUi.status)}</div>
         <div id="dvOut"></div>
@@ -836,35 +862,48 @@ function renderDrvVetWorkspace(container) {
   const kinds = DV_KINDS.filter((x) => cnt[x.k]);
   const pocOpts = pocs.map((p) => `<option value="${esc(p || "__none__")}" ${(p || "__none__") === DvUi.poc ? "selected" : ""}>${esc(p || "(no TTI POC)")}</option>`).join("");
   const unvReqs = new Set(res.rows.filter((g) => g.iss.some((x) => x.k === "nodrv")).map((g) => g.id)).size;
+  const kOn = kinds.filter((x) => !DvUi.off[x.k]).length;
+  const grp = { red: "Not vetted", amber: "Check", info: "Worth knowing" };
+  const kindsPop = ["red", "amber", "info"].map((lvl) => {
+    const ks = kinds.filter((x) => x.lvl === lvl);
+    return ks.length ? `<h5>${grp[lvl]}</h5>${ks.map((x) => `<label><input type="checkbox" data-k="${x.k}" ${DvUi.off[x.k] ? "" : "checked"}><span class="dv-dot ${lvl}"></span>${esc(x.label)}<b>${cnt[x.k].toLocaleString()}</b></label>`).join("")}` : "";
+  }).join("");
+  const stat = (n, label, tip, cls) => `<div class="dv-stat ${cls || ""}" title="${esc(tip)}"><b>${n.toLocaleString()}</b><span>${esc(label)}</span></div>`;
   out.appendChild(el(`<div>
-    <div class="dv-opts">
-      <label>Trips from <input type="date" id="dvFrom" value="${esc(DvUi.from)}"></label>
-      <label><input type="checkbox" id="dvClosed" ${DvUi.inclClosed ? "checked" : ""}> Include cancelled &amp; draft requests</label>
-      <label>TTI POC <select id="dvPoc"><option value="">All</option>${pocOpts}</select></label>
-      <span class="dv-view" role="group" aria-label="View"><button type="button" data-v="req" class="${DvUi.view === "req" ? "on" : ""}">By request</button><button type="button" data-v="drv" class="${DvUi.view === "drv" ? "on" : ""}">Unvetted drivers</button></span>
-      <button class="btn primary" id="dvDl" type="button" ${res.rows.length ? "" : "disabled"}>Export to Excel</button>
+    <div class="dv-stats">
+      ${stat(res.drivers.length, "Drivers not on the sheet", `Named in ATLAS but not on the vetting sheet \u2014 on ${unvReqs.toLocaleString()} request${unvReqs === 1 ? "" : "s"}`, "red")}
+      ${stat(res.rows.length, "Lines to check", "Request + vendor + driver + vehicle combinations with at least one issue")}
+      ${stat(res.reqs.size, "Requests checked", `${res.lines.toLocaleString()} ground transportation lines`)}
     </div>
-    <div class="dv-sum"><b>${res.drivers.length.toLocaleString()}</b> driver${res.drivers.length === 1 ? "" : "s"} in ATLAS not on the vetting sheet (on ${unvReqs.toLocaleString()} request${unvReqs === 1 ? "" : "s"})
-      \u00b7 <b>${res.rows.length.toLocaleString()}</b> lines to look at \u00b7 ${res.reqs.size.toLocaleString()} requests, ${res.lines.toLocaleString()} ground transportation lines checked</div>
-    <div class="dv-kinds">${kinds.map((x) => `<button type="button" class="dv-k ${x.lvl} ${DvUi.off[x.k] ? "off" : ""}" data-k="${x.k}" title="Click to ${DvUi.off[x.k] ? "show" : "hide"}"><i></i>${esc(x.label)} <b>${cnt[x.k].toLocaleString()}</b></button>`).join("")}</div>
+    <div class="dv-bar">
+      <label>Trips from <input type="date" id="dvFrom" value="${esc(DvUi.from)}"></label>
+      <label>TTI POC <select id="dvPoc"><option value="">All</option>${pocOpts}</select></label>
+      <details class="dv-dd" ${DvUi.kindsOpen ? "open" : ""}><summary>Issue types${kOn < kinds.length ? ` \u00b7 ${kOn} of ${kinds.length}` : ""}</summary>
+        <div class="dv-pop">${kindsPop}<div class="dv-all"><button type="button" data-all="1">Show all</button><button type="button" data-all="red">Not vetted only</button></div></div></details>
+      <label><input type="checkbox" id="dvClosed" ${DvUi.inclClosed ? "checked" : ""}> Include cancelled &amp; draft</label>
+      <span class="dv-right">
+        <span class="dv-view" role="group" aria-label="View"><button type="button" data-v="req" class="${DvUi.view === "req" ? "on" : ""}">By request</button><button type="button" data-v="drv" class="${DvUi.view === "drv" ? "on" : ""}">Unvetted drivers</button></span>
+        <button class="btn primary" id="dvDl" type="button" ${res.rows.length ? "" : "disabled"}>Export to Excel</button>
+      </span>
+    </div>
   </div>`));
   if (DvUi.view === "drv") {
     const list = res.drivers.filter((u) => !DvUi.poc || u.pocs.has(DvUi.poc === "__none__" ? "" : DvUi.poc) || (DvUi.poc === "__none__" && !u.pocs.size));
     const shown = list.slice(0, DV_LIST_MAX);
-    out.appendChild(el(`<div class="scrollwrap"><table class="data dv-tbl"><thead><tr><th>Driver in ATLAS</th><th>Vendor in ATLAS</th><th class="num">Requests</th><th class="num">Lines</th><th>Latest trip</th><th>Requests</th></tr></thead><tbody>
-      ${shown.map((u) => `<tr><td>${esc(u.driver)}</td><td>${esc(u.vendor)}${u.vendorOk ? "" : ` <span class="dv-sub">(not on the sheet)</span>`}</td><td class="num">${u.reqs.size}</td><td class="num">${u.lines}</td><td>${esc(dvFmt(u.last))}</td><td class="dv-sub">${esc(Array.from(u.reqs).slice(0, 6).join(", "))}${u.reqs.size > 6 ? ` +${u.reqs.size - 6}` : ""}</td></tr>`).join("") || `<tr><td colspan="6">Every named driver is on the vetting sheet.</td></tr>`}
+    out.appendChild(el(`<div class="scrollwrap dv-wrap"><table class="data dv-tbl"><thead><tr><th>Driver in ATLAS</th><th>Vendor in ATLAS</th><th class="num">Requests</th><th class="num">Lines</th><th>Latest trip</th><th>Requests</th></tr></thead><tbody>
+      ${shown.map((u) => `<tr><td>${esc(u.driver)}</td><td>${esc(u.vendor)}${u.vendorOk ? "" : `<div class="dv-sub">Not on the sheet</div>`}</td><td class="num">${u.reqs.size}</td><td class="num">${u.lines}</td><td class="nw">${esc(dvFmt(u.last))}</td><td class="dv-sub">${esc(Array.from(u.reqs).slice(0, 6).join(", "))}${u.reqs.size > 6 ? ` +${u.reqs.size - 6}` : ""}</td></tr>`).join("") || `<tr><td colspan="6">Every named driver is on the vetting sheet.</td></tr>`}
     </tbody></table></div>`));
     if (list.length > shown.length) out.appendChild(el(`<p class="hint">Showing the first ${DV_LIST_MAX} of ${list.length.toLocaleString()} \u2014 export to Excel for all of them.</p>`));
   } else {
     const shown = vis.slice(0, DV_LIST_MAX);
-    out.appendChild(el(`<div class="scrollwrap"><table class="data dv-tbl"><thead><tr><th>Request</th><th>Trip</th><th>Vendor</th><th>Driver</th><th>Vehicle</th><th>Issues</th></tr></thead><tbody>
+    out.appendChild(el(`<div class="scrollwrap dv-wrap"><table class="data dv-tbl"><thead><tr><th>Request</th><th>Trip</th><th>Vendor</th><th>Driver</th><th>Vehicle</th><th>Issues</th></tr></thead><tbody>
       ${shown.map((g) => `<tr>
-        <td><strong>${esc(g.id)}</strong><div class="dv-sub">${esc(g.status)}${g.poc ? " \u00b7 " + esc(g.poc) : ""}</div></td>
-        <td>${esc(dvFmt(g.date))}${g.n > 1 ? `<div class="dv-sub">${g.n} lines</div>` : ""}</td>
+        <td class="nw"><strong>${esc(g.id)}</strong><div class="dv-sub">${esc(g.status)}</div>${g.poc ? `<div class="dv-sub">${esc(g.poc)}</div>` : ""}</td>
+        <td class="nw">${esc(dvFmt(g.date))}${g.n > 1 ? `<div class="dv-sub">${g.n} lines</div>` : ""}</td>
         <td>${esc(g.vendor)}${g.vendSheet && dvFold(g.vendSheet) !== dvFold(g.vendor) ? `<div class="dv-sub">Sheet: ${esc(g.vendSheet)}</div>` : ""}</td>
         <td>${esc(g.driver)}${g.drvSheet && dvFold(g.drvSheet) !== dvFold(g.driver) ? `<div class="dv-sub">Sheet: ${esc(g.drvSheet)}</div>` : ""}</td>
         <td>${esc(g.vehicle)}${g.vehSheet ? `<div class="dv-sub">Sheet: ${esc(g.vehSheet)}</div>` : ""}</td>
-        <td><ul class="dv-iss">${g.iss.map((x) => `<li class="${DV_KIND[x.k].lvl}">${esc(DV_KIND[x.k].label)}${x.text ? ` <small>${esc(x.text)}</small>` : ""}</li>`).join("")}</ul></td>
+        <td><ul class="dv-iss">${g.iss.map((x) => `<li${x.text && !DV_SHOW_TEXT.has(x.k) ? ` title="${esc(x.text)}"` : ""}><span class="dv-dot ${DV_KIND[x.k].lvl}"></span><div>${esc(DV_KIND[x.k].label)}${x.text && DV_SHOW_TEXT.has(x.k) ? `<small>${esc(x.text)}</small>` : ""}</div></li>`).join("")}</ul></td>
       </tr>`).join("") || `<tr><td colspan="6">Nothing to show with these filters.</td></tr>`}
     </tbody></table></div>`));
     if (vis.length > shown.length) out.appendChild(el(`<p class="hint">Showing the first ${DV_LIST_MAX} of ${vis.length.toLocaleString()} \u2014 export to Excel for all of them.</p>`));
@@ -873,7 +912,21 @@ function renderDrvVetWorkspace(container) {
   out.querySelector("#dvClosed").addEventListener("change", (e) => { DvUi.inclClosed = e.target.checked; dvRedraw(); });
   out.querySelector("#dvPoc").addEventListener("change", (e) => { DvUi.poc = e.target.value; dvRedraw(); });
   out.querySelectorAll(".dv-view button").forEach((b) => b.addEventListener("click", () => { DvUi.view = b.dataset.v; dvRedraw(); }));
-  out.querySelectorAll(".dv-k").forEach((b) => b.addEventListener("click", () => { DvUi.off[b.dataset.k] = !DvUi.off[b.dataset.k]; dvRedraw(); }));
+  const dd = out.querySelector(".dv-dd");
+  dd.addEventListener("toggle", () => { DvUi.kindsOpen = dd.open; });
+  dd.querySelectorAll("input[data-k]").forEach((c) => c.addEventListener("change", () => { DvUi.off[c.dataset.k] = !c.checked; dvRedraw(); }));
+  dd.querySelectorAll("button[data-all]").forEach((b) => b.addEventListener("click", () => {
+    DvUi.off = {};
+    if (b.dataset.all === "red") DV_KINDS.forEach((x) => { if (x.lvl !== "red") DvUi.off[x.k] = true; });
+    dvRedraw();
+  }));
+  if (!dvDocWired) {       // a click anywhere else closes the Issue types drop-down
+    dvDocWired = true;
+    document.addEventListener("click", (e) => {
+      const d = document.querySelector(".dv-dd[open]");
+      if (d && !d.contains(e.target)) { d.open = false; DvUi.kindsOpen = false; }
+    });
+  }
   out.querySelector("#dvDl").addEventListener("click", async () => {
     const st = panel.querySelector("#dvStatus");
     try { st.classList.remove("err"); st.textContent = `Downloaded ${await dvDownload(res)}`; }

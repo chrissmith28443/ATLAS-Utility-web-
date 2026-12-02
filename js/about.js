@@ -13,6 +13,15 @@
 
 const ATLAS_CHANGELOG = [
   {
+    version: "2.9.66",
+    title: "Metrics: copy or export any metric list",
+    notes: [
+      "On the WMTR (SRF, PR) and PLS (PLS, IR / DTR) scorecards, click a metric card and every list under it (Watch, Missed, Relieved, Can't score and All counted) now has Copy and Excel buttons.",
+      "Copy puts the list on the clipboard with a header row, ready to paste into Excel. Excel downloads it as a filtered sheet titled with the metric and period.",
+      "The same buttons appear on the All counted lists in the PMR view.",
+    ],
+  },
+  {
     version: "2.9.65",
     title: "Metrics: cleaner SRF scorecard",
     notes: [

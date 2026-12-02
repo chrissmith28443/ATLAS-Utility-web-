@@ -794,7 +794,9 @@ function mxsPeriodText(st) {
 }
 function mxsIdShort(w) { return String(w || "").toUpperCase().replace(/[-/](SRF|PR|WS|PMCT)\s*$/, ""); }
 function mxsDmy(d) { try { return d ? mxIsoToDmy(xtIso(d)) : ""; } catch (e) { return ""; } }
-const mxsList = (title, rows, cols) => rows.length ? `<div class="mxs-list"><h4>${esc(title)} <span>${rows.length}</span></h4><table>${rows.map(cols).join("")}</table></div>` : "";
+/* 2.9.66: head = column names → the list gets Copy + Excel buttons (wired in mxsWireCounted). */
+const MXS_LIST_BTNS = `<button type="button" class="copx-btn sm ghost mxs-all-copy" title="Copy the list (paste into Excel)">Copy</button><button type="button" class="copx-btn sm ghost mxs-all-xlsx" title="Download the list as an Excel file">Excel</button>`;
+const mxsList = (title, rows, cols, head) => rows.length ? `<div class="mxs-list"${head ? ` data-head="${esc(head.join("\t"))}" data-name="${esc(title)}"` : ""}><h4>${esc(title)} <span>${rows.length}</span>${head ? MXS_LIST_BTNS : ""}</h4><table>${rows.map(cols).join("")}</table></div>` : "";
 /** Hover legend that copies a [MISS: CODE] tag. */
 function mxsTagLegend(defs, where, example) {
   return `<span class="copx-help mxs-tags" tabindex="0" role="button" aria-label="How to tag a miss">How to tag a miss
@@ -878,16 +880,39 @@ function mxsCounted(list, what) {
   const pill = { pass: `<span class="copx-pill g">Passed</span>`, relief: `<span class="copx-pill a">Relief</span>`, miss: `<span class="copx-pill r">Missed</span>` };
   return `<details class="mxs-all"><summary><span class="mxs-chev" aria-hidden="true">›</span> All ${list.length} counted
       <span class="of">${n("pass")} passed${n("relief") ? ` · ${n("relief")} relief` : ""}${n("miss") ? ` · ${n("miss")} missed` : ""}</span>
-      <button type="button" class="copx-btn sm ghost mxs-all-copy" title="Copy the list (paste into Excel to check the math)">Copy</button></summary>
+      <button type="button" class="copx-btn sm ghost mxs-all-copy" title="Copy the list (paste into Excel to check the math)">Copy</button><button type="button" class="copx-btn sm ghost mxs-all-xlsx" title="Download the list as an Excel file">Excel</button></summary>
     <div class="mxs-list"><table>${rows.map((x) => `<tr><td class="id">${esc(x.id)}</td><td class="dt">${esc([x.q, x.date].filter(Boolean).join(" · "))}</td><td>${esc(x.text)}</td><td class="dt">${pill[x.res]}</td></tr>`).join("")}</table></div>
     <textarea hidden>${esc(["Request\t" + (rows.some((x) => x.q) ? "Quarter\t" : "") + "Date\tDetail\tResult"].concat(rows.map((x) => [x.id].concat(rows.some((y) => y.q) ? [x.q || ""] : []).concat([x.date, x.text, x.res === "pass" ? "Passed" : x.res === "relief" ? "Relief" : "Missed"]).join("\t"))).join("\n"))}</textarea></details>`;
 }
-function mxsWireCounted(box) {
+/** A metric list as tab-separated text with a header row: "All counted" keeps its own; the others read the table as shown (2.9.66). */
+function mxsListTsv(b) {
+  const all = b.closest(".mxs-all");
+  if (all) return all.querySelector("textarea").value;
+  const l = b.closest(".mxs-list");
+  return [l.dataset.head].concat(Array.from(l.querySelectorAll("tr"), (tr) => Array.from(tr.cells, (td) => td.textContent.replace(/\s+/g, " ").trim()).join("\t"))).join("\n");
+}
+/** Copy / Excel on the lists under a metric (st = the period, for the sheet title). */
+function mxsWireCounted(box, st) {
   box.querySelectorAll(".mxs-all-copy").forEach((b) => b.addEventListener("click", async (e) => {
     e.preventDefault(); e.stopPropagation();
-    const ok = typeof copCopyText === "function" && await copCopyText(b.closest(".mxs-all").querySelector("textarea").value);
+    const ok = typeof copCopyText === "function" && await copCopyText(mxsListTsv(b));
     b.textContent = ok ? "Copied ✓" : "Couldn't copy";
     setTimeout(() => { b.textContent = "Copy"; }, 2200);
+  }));
+  box.querySelectorAll(".mxs-all-xlsx").forEach((b) => b.addEventListener("click", (e) => {
+    e.preventDefault(); e.stopPropagation();
+    if (typeof XLSX === "undefined" || typeof pmrDownloadXlsxB64 !== "function") { alert("The Excel library isn't loaded yet. Try again in a moment."); return; }
+    const row = b.closest("[data-code]"), code = row ? row.dataset.code : "";
+    const list = b.closest(".mxs-all") ? "All counted" : b.closest(".mxs-list").dataset.name;
+    const h1 = box.querySelector("h1"), page = h1 ? h1.textContent.trim() : "Metrics";
+    const aoa = mxsListTsv(b).split("\n").map((r) => r.split("\t"));
+    const ws = XLSX.utils.aoa_to_sheet([[`${page} — ${[code, list].filter(Boolean).join(" · ")}${st ? " · " + mxsPeriodText(st) : ""}`], []].concat(aoa));
+    ws["!cols"] = aoa[0].map((c, i) => ({ wch: Math.min(Math.max(...aoa.map((x) => String(x[i] == null ? "" : x[i]).length)) + 2, 80) }));
+    ws["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 2, c: 0 }, e: { r: aoa.length + 1, c: aoa[0].length - 1 } }) };
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, (code || "List").replace(/[\\/?*:\[\]]/g, "-").slice(0, 31));
+    const nm = [page, code, list.split(" — ")[0]].filter(Boolean).join("_").replace(/\W+/g, "_").replace(/^_|_$/g, "");
+    pmrDownloadXlsxB64(XLSX.write(wb, { type: "base64", bookType: "xlsx" }), `${nm}_${fileStamp()}.xlsx`);
   }));
 }
 /** Tile click: open the metric's row here, or go to its tab (same period) and open it there. */
@@ -968,12 +993,13 @@ function mxsScorecard(box, cfg) {
       <span class="mxs-miss">${s.missed.length ? `<span class="copx-pill r">${s.missed.length} missed</span>` : ""}${(s.relief || []).length ? `<span class="copx-pill t" title="Hits excused by a [RELIEF] tag. They count as a pass but still show in the hits report">${s.relief.length} relieved</span>` : ""}${fx.length ? `<span class="copx-pill a" title="Finished, but a record is missing so it can't be scored">${fx.length} to fix</span>` : ""}${reds ? `<span class="copx-pill r">${reds} will miss</span>` : ""}${ambers ? `<span class="copx-pill a">${ambers} at risk</span>` : ""}</span>
       <button type="button" class="mxs-x" aria-label="Close">×</button></div>`;
     const doneRow = (x) => `<tr><td class="id">${esc(x.id)}</td><td class="dt">${esc(x.date)}</td><td colspan="2">${esc(x.text)}</td></tr>`;
+    const doneHead = ["Request", "Date", "Detail"];
     return `<details class="mxs-row mxs-pane" data-code="${esc(d.code)}" data-w="${s.watch.length ? 1 : 0}" data-m="${s.missed.length || fx.length ? 1 : 0}"><summary></summary>
       <div class="mxs-body">${head}
-        ${mxsList("Watch — in progress", s.watch, (x) => `<tr><td class="id">${esc(x.id)}</td><td>${sevPill[x.sev]}</td><td>${esc(x.text)}</td><td class="poc">${esc(x.poc)}</td></tr>`)}
-        ${mxsList(cfg.missedTitle, s.missed, doneRow)}
-        ${mxsList("Relieved — still a hit, counts as a pass", s.relief || [], doneRow)}
-        ${mxsList("Can't score — fix in ATLAS", fx, doneRow)}
+        ${mxsList("Watch — in progress", s.watch, (x) => `<tr><td class="id">${esc(x.id)}</td><td>${sevPill[x.sev]}</td><td>${esc(x.text)}</td><td class="poc">${esc(x.poc)}</td></tr>`, ["Request", "Status", "Detail", "POC"])}
+        ${mxsList(cfg.missedTitle, s.missed, doneRow, doneHead)}
+        ${mxsList("Relieved — still a hit, counts as a pass", s.relief || [], doneRow, doneHead)}
+        ${mxsList("Can't score — fix in ATLAS", fx, doneRow, doneHead)}
         ${mxsCounted(s.counted, d.code)}
       </div></details>`;
   };
@@ -1017,7 +1043,7 @@ function mxsScorecard(box, cfg) {
     </section>`;
   mxsWireCommon(box, () => mxsScorecard(box, cfg), st);
   mxsWireTiles(box, st);
-  mxsWireCounted(box);
+  mxsWireCounted(box, st);
   const menu = box.querySelector(".mxs-menu");
   if (menu) {
     menu.querySelectorAll("[data-rep]").forEach((b) => b.addEventListener("click", () => {
@@ -1998,7 +2024,7 @@ function mxrDraw(box) {
     ${cards || `<div class="copx-card"><div class="mxs-empty">No UDQs loaded yet.</div></div>`}`;
   mxsWireCommon(box, () => mxrDraw(box), st);
   mxsWireTiles(box, st);
-  mxsWireCounted(box);
+  mxsWireCounted(box, st);
   const msg = box.querySelector(".mxr-msg");
   const say = (t) => { msg.textContent = t; setTimeout(() => { if (msg.textContent === t) msg.textContent = ""; }, 2500); };
   const copy = async (text) => say(typeof copCopyText === "function" && await copCopyText(text) ? "Copied. Paste it into the slide or a spreadsheet." : "Couldn't copy.");
@@ -2438,6 +2464,8 @@ const MXS_CSS = `
 .mxr-out .mxs-score{white-space:nowrap}
 .mxr-out .mxs-score .copx-dot{display:inline-block;margin-right:6px;vertical-align:middle}
 .mxs-list h4 .copx-btn{margin-left:8px;text-transform:none;letter-spacing:0}
+.mxs-list h4 .copx-btn+.copx-btn{margin-left:4px}
+.mxs-all>summary .mxs-all-xlsx{margin-left:-4px}
 .mxr-show{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px}
 .mxr-svcpick .mx-pk.wmtr.on{background:var(--ax-blue);border-color:var(--ax-blue);color:#fff}
 .mxr-svcpick .mx-pk.pls.on{background:var(--ax-teal);border-color:var(--ax-teal);color:#fff}

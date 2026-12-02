@@ -603,14 +603,22 @@ function copReliefText(hit) { return `Relieved (${hit.code})${hit.reason ? " —
 function copNotesHtml(text) {
   return esc(text).replace(/\[\s*RELIEF\s*[:\-–—]?\s*([^\]]*)\]/gi, (m0, codes) => `<span class="copx-pill t">Relief: ${norm(codes).toUpperCase()}</span>`);
 }
-/** Hover legend for the relief codes (page header + Team notes column). */
+/** Hover legend for the relief codes (page header + Team notes column). 2.9.63: also lists
+    the [MISS: …] codes for the manually-tracked metrics (HAZMAT, VAT…), from the Metrics tab. */
 function copReliefLegend() {
-  return `<span class="copx-help" tabindex="0" role="button" aria-label="Relief codes — how to relieve a shipment from a check">Relief codes
-    <span class="pop" role="tooltip"><b class="t">Relief codes</b>
-      Type a tag in ATLAS › Shipping Activity › <b>Shipping Team Notes</b>, then the reason:<br>
+  const miss = typeof MXS_MANUAL !== "undefined" ? MXS_MANUAL.concat(MXS_METRICS.filter((m) => m.tags)) : [];
+  return `<span class="copx-help" tabindex="0" role="button" aria-label="Relief and miss codes — tags to type in Shipping Team Notes">Relief &amp; miss codes
+    <span class="pop tall" role="tooltip"><b class="t">Relief &amp; miss codes</b>
+      Two kinds of tag go in ATLAS › Shipping Activity › <b>Shipping Team Notes</b>. <b>Click a code to copy its tag</b>, paste it in, then add the reason.
+      ${miss.length ? `<span class="kh m"><span class="kind m">MISS</span><b>Log a miss</b> on a manually tracked metric</span>
+      These metrics have no ATLAS field, so the tag is the only record (a HAZMAT rejection, VAT charged, damaged cargo…). The request counts as a <b>miss</b> once it's delivered in the period.<br>
+      <code>[MISS: HAZMAT] Rejected at origin, UN number missing from the label</code>
+      <span class="rcs m">${miss.map((d) => `<button type="button" class="rc" data-miss="${esc(d.tag)}" title="Copy [MISS: ${esc(d.tag)}] to the clipboard — logs a miss"><b>${esc(d.tag)}</b><span>${esc(d.name)} (${esc(d.code)})</span><i>Copy</i></button>`).join("")}</span>` : ""}
+      <span class="kh r"><span class="kind r">RELIEF</span><b>Excuse a miss</b> — counts as a pass</span>
+      The item shows “Relieved” with the reason, for everyone, instead of a miss.<br>
       <code>[RELIEF: RFQ] DTRA asked for the quote before packing</code>
-      <span class="rcs">${COP_RELIEF_CODES.map((d) => `<button type="button" class="rc" data-relief="${d[0]}" title="Copy [RELIEF: ${d[0]}] to the clipboard"><b>${d[0]}</b><span>${esc(d[1])}</span><i>Copy</i></button>`).join("")}</span>
-      <span class="ex"><b>Click a code to copy its tag</b>, then paste it into Shipping Team Notes and add the reason. Several at once: <code>[RELIEF: RFQ, EEI] reason</code>. The item then shows “Relieved” with the reason, for everyone, instead of a miss.<br>PMR metric codes work too (<code>[RELIEF: O2]</code>). A metric tagged with <code>[MISS: …]</code> is relieved with the same word: <code>[RELIEF: VAT]</code>. On a PR, type the tag in General Comments.</span></span></span>`;
+      <span class="rcs r">${COP_RELIEF_CODES.map((d) => `<button type="button" class="rc" data-relief="${d[0]}" title="Copy [RELIEF: ${d[0]}] to the clipboard — excuses a miss"><b>${d[0]}</b><span>${esc(d[1])}</span><i>Copy</i></button>`).join("")}</span>
+      <span class="ex">Several at once: <code>[RELIEF: RFQ, EEI] reason</code>. PMR metric codes work too (<code>[RELIEF: O2]</code>). To excuse a logged miss, use the same word: <code>[MISS: VAT]</code> → <code>[RELIEF: VAT]</code>. On a PR, type the tag in General Comments.</span></span></span>`;
 }
 const COP_RELIEF_TITLE = "ATLAS field: Shipping Team Notes. Relief codes — [RELIEF: CODE] reason — " + COP_RELIEF_CODES.map((d) => `${d[0]} = ${d[1]}`).join("; ");
 
@@ -2140,6 +2148,14 @@ body.theme-dark .copx-ibtn.go{color:#66bb6a}
 .copx-help .pop .rc:hover i,.copx-help .pop .rc:focus-visible i,.copx-help .pop .rc.done i{opacity:1}
 .copx-help .pop .rc.done{background:var(--ax-green-soft);border-color:var(--ax-green)} .copx-help .pop .rc.done i{color:var(--ax-green)}
 .copx-help .pop .ex{display:block;color:var(--ax-muted)}
+.copx-help .pop.tall{max-height:78vh;overflow-y:auto}
+.copx-help .pop .kh{display:flex;align-items:center;gap:7px;margin:12px 0 4px;padding-top:10px;border-top:1px solid var(--ax-line2);font-size:12.5px}
+.copx-help .pop .kind{display:inline-block;font-size:10.5px;font-weight:700;letter-spacing:.03em;padding:1px 7px;border-radius:999px}
+.copx-help .pop .kind.m{background:var(--ax-red-soft);color:var(--ax-red);border:1px solid var(--ax-red)}
+.copx-help .pop .kind.r{background:var(--ax-green-soft);color:var(--ax-green);border:1px solid var(--ax-green)}
+.copx-help .pop .rcs.m .rc{grid-template-columns:84px 1fr auto} .copx-help .pop .rcs.m .rc b{color:var(--ax-red)}
+.copx-help .pop .rcs.r .rc b{color:var(--ax-green)}
+.copx-waithd{display:flex;justify-content:flex-end;margin-bottom:6px}
 `;
 
 /* Display groups for a check's stage (active steps + the audit engine's lanes). */
@@ -2174,7 +2190,10 @@ function renderCopWorkspace(container) {
           <div class="copx-fbtns" style="justify-content:center"><button class="copx-btn green" id="copFetch" type="button">Pull from ATLAS</button>
             ${copHubDropOn() ? "" : `<button class="copx-btn ghost" id="copBrowse" type="button">Browse for the .xlsx…</button>`}</div>
         </section>`);
+    // The codes legend shows while the pull runs too (2.9.63), so nobody waits on the UDQs for it.
+    root.appendChild(el(`<div class="copx-waithd">${copReliefLegend()}</div>`));
     root.appendChild(empty);
+    copWireTop(root);
     if (!busy) {
       empty.querySelector("#copFetch").addEventListener("click", () => copAutoFetch(true));
       const br = empty.querySelector("#copBrowse");
@@ -2292,7 +2311,7 @@ function copColsBtn(id, open, extra) {
 function copWireTop(root) {
   // Relief-codes legend: click a code -> its tag is on the clipboard, ready to paste into ATLAS.
   root.querySelectorAll(".copx-help .rc").forEach((b) => b.addEventListener("click", async () => {
-    const ok = await copCopyText(`[RELIEF: ${b.dataset.relief}] `);
+    const ok = await copCopyText(b.dataset.miss ? `[MISS: ${b.dataset.miss}] ` : `[RELIEF: ${b.dataset.relief}] `);
     const tag = b.querySelector("i");
     root.querySelectorAll(".copx-help .rc").forEach((x) => { x.classList.remove("done"); x.querySelector("i").textContent = "Copy"; });
     b.classList.toggle("done", ok);

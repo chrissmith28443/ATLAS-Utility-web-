@@ -13,6 +13,14 @@
 
 const ATLAS_CHANGELOG = [
   {
+    version: "2.9.63",
+    title: "Relief & miss codes: one list, available right away",
+    notes: [
+      "The \"Relief codes\" link on Shipping Operations is now \"Relief & miss codes\" and has two clearly marked parts: red MISS codes to log a miss on a manually tracked metric (HAZMAT, VAT, packaging, damaged cargo…) and green RELIEF codes to excuse a miss. Click any code to copy its tag for Shipping Team Notes.",
+      "The link now shows while the UDQs are still being pulled (and when nothing is loaded), so you don't have to wait for the dashboard to grab a code.",
+    ],
+  },
+  {
     version: "2.9.62",
     title: "Driver Vetting Check: cleaner page",
     notes: [

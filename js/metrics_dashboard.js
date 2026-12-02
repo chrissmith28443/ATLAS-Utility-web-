@@ -771,6 +771,13 @@ function mxsCompute(startIso, endIso) {
   for (const k of Object.keys(S)) S[k].watch.sort((x, y) => (x.sev === y.sev ? 0 : x.sev === "r" ? -1 : 1));
   // 2.9.64: every relieved hit (any metric, not just tags) is listed as Relief, so it still reports.
   for (const k of Object.keys(S)) S[k].relief = (S[k].counted || []).filter((x) => x.res === "relief").map((x) => ({ id: x.id, date: x.date, text: x.text }));
+  const pocs = {};
+  for (const r of b.active.concat(b.closed)) pocs[idOf(r.wmtr)] = r.poc;
+  try {                                               // every SRF in the UDQ, incl. ones the ops view leaves out
+    const H = buildHeaderMap(grid, 1);
+    for (const { rr, rEnd } of pmBlocks(grid, /^WMTR-/i)) { const x = pmBase(grid, H, rr, rEnd, "SRF"); if (!pocs[idOf(x.wmtr)]) pocs[idOf(x.wmtr)] = x.poc; }
+  } catch (e) { /* keep the ops view's POCs */ }
+  mxsStampPoc(S, pocs);
   return { S, legacy, nDelivered: delivered.length, nActive: active.length };
 }
 
@@ -881,8 +888,8 @@ function mxsCounted(list, what) {
   return `<details class="mxs-all"><summary><span class="mxs-chev" aria-hidden="true">›</span> All ${list.length} counted
       <span class="of">${n("pass")} passed${n("relief") ? ` · ${n("relief")} relief` : ""}${n("miss") ? ` · ${n("miss")} missed` : ""}</span>
       <button type="button" class="copx-btn sm ghost mxs-all-copy" title="Copy the list (paste into Excel to check the math)">Copy</button><button type="button" class="copx-btn sm ghost mxs-all-xlsx" title="Download the list as an Excel file">Excel</button></summary>
-    <div class="mxs-list"><table>${rows.map((x) => `<tr><td class="id">${esc(x.id)}</td><td class="dt">${esc([x.q, x.date].filter(Boolean).join(" · "))}</td><td>${esc(x.text)}</td><td class="dt">${pill[x.res]}</td></tr>`).join("")}</table></div>
-    <textarea hidden>${esc(["Request\t" + (rows.some((x) => x.q) ? "Quarter\t" : "") + "Date\tDetail\tResult"].concat(rows.map((x) => [x.id].concat(rows.some((y) => y.q) ? [x.q || ""] : []).concat([x.date, x.text, x.res === "pass" ? "Passed" : x.res === "relief" ? "Relief" : "Missed"]).join("\t"))).join("\n"))}</textarea></details>`;
+    <div class="mxs-list"><table>${rows.map((x) => `<tr><td class="id">${esc(x.id)}</td><td class="dt">${esc([x.q, x.date].filter(Boolean).join(" · "))}</td><td>${esc(x.text)}</td><td class="poc">${esc(x.tti || "")}</td><td class="dt">${pill[x.res]}</td></tr>`).join("")}</table></div>
+    <textarea hidden>${esc(["Request\t" + (rows.some((x) => x.q) ? "Quarter\t" : "") + "Date\tDetail\tTTI POC\tResult"].concat(rows.map((x) => [x.id].concat(rows.some((y) => y.q) ? [x.q || ""] : []).concat([x.date, x.text, x.tti || "", x.res === "pass" ? "Passed" : x.res === "relief" ? "Relief" : "Missed"]).join("\t"))).join("\n"))}</textarea></details>`;
 }
 /** A metric list as tab-separated text with a header row: "All counted" keeps its own; the others read the table as shown (2.9.66). */
 function mxsListTsv(b) {
@@ -992,11 +999,11 @@ function mxsScorecard(box, cfg) {
       <span class="mxs-score">${p === null ? `<span class="of">${esc(cfg.emptyWord)}</span>` : `<span class="pct">${p}%</span> <span class="of">${s.pass} of ${s.total}</span>`}</span>
       <span class="mxs-miss">${s.missed.length ? `<span class="copx-pill r">${s.missed.length} missed</span>` : ""}${(s.relief || []).length ? `<span class="copx-pill t" title="Hits excused by a [RELIEF] tag. They count as a pass but still show in the hits report">${s.relief.length} relieved</span>` : ""}${fx.length ? `<span class="copx-pill a" title="Finished, but a record is missing so it can't be scored">${fx.length} to fix</span>` : ""}${reds ? `<span class="copx-pill r">${reds} will miss</span>` : ""}${ambers ? `<span class="copx-pill a">${ambers} at risk</span>` : ""}</span>
       <button type="button" class="mxs-x" aria-label="Close">×</button></div>`;
-    const doneRow = (x) => `<tr><td class="id">${esc(x.id)}</td><td class="dt">${esc(x.date)}</td><td colspan="2">${esc(x.text)}</td></tr>`;
-    const doneHead = ["Request", "Date", "Detail"];
+    const doneRow = (x) => `<tr><td class="id">${esc(x.id)}</td><td class="dt">${esc(x.date)}</td><td>${esc(x.text)}</td><td class="poc">${esc(x.tti || "")}</td></tr>`;
+    const doneHead = ["Request", "Date", "Detail", "TTI POC"];
     return `<details class="mxs-row mxs-pane" data-code="${esc(d.code)}" data-w="${s.watch.length ? 1 : 0}" data-m="${s.missed.length || fx.length ? 1 : 0}"><summary></summary>
       <div class="mxs-body">${head}
-        ${mxsList("Watch — in progress", s.watch, (x) => `<tr><td class="id">${esc(x.id)}</td><td>${sevPill[x.sev]}</td><td>${esc(x.text)}</td><td class="poc">${esc(x.poc)}</td></tr>`, ["Request", "Status", "Detail", "POC"])}
+        ${mxsList("Watch — in progress", s.watch, (x) => `<tr><td class="id">${esc(x.id)}</td><td>${sevPill[x.sev]}</td><td>${esc(x.text)}</td><td class="poc">${esc(x.tti || x.poc || "")}</td></tr>`, ["Request", "Status", "Detail", "TTI POC"])}
         ${mxsList(cfg.missedTitle, s.missed, doneRow, doneHead)}
         ${mxsList("Relieved — still a hit, counts as a pass", s.relief || [], doneRow, doneHead)}
         ${mxsList("Can't score — fix in ATLAS", fx, doneRow, doneHead)}
@@ -1090,15 +1097,15 @@ function mxsCards(defs, S, live, manual) {
 /** Every request each metric counted, one sheet, with its result (2.9.65) — the "All counted" lists in one file. */
 function mxsExportCounted(cfg, S, st) {
   if (typeof XLSX === "undefined" || typeof pmrDownloadXlsxB64 !== "function") { alert("The Excel library isn't loaded yet. Try again in a moment."); return; }
-  const head = ["Metric", "Metric name", "Request", "Date", "Result", "Detail"];
+  const head = ["Metric", "Metric name", "Request", "Date", "Result", "Detail", "TTI POC"];
   const aoa = [head], word = { pass: "Passed", relief: "Relieved", miss: "Missed" };
   for (const d of cfg.metrics.concat(cfg.manual || [])) {
     const list = (S[d.code] && S[d.code].counted) || [];
-    for (const x of list.slice().sort((a, b) => String(a.iso).localeCompare(String(b.iso)))) aoa.push([d.code, d.name, x.id, x.date || "", word[x.res] || x.res, x.text || ""]);
+    for (const x of list.slice().sort((a, b) => String(a.iso).localeCompare(String(b.iso)))) aoa.push([d.code, d.name, x.id, x.date || "", word[x.res] || x.res, x.text || "", x.tti || ""]);
   }
-  if (aoa.length === 1) aoa.push(["", "", "", "", "Nothing counted in this period", ""]);
+  if (aoa.length === 1) aoa.push(["", "", "", "", "Nothing counted in this period", "", ""]);
   const ws = XLSX.utils.aoa_to_sheet([[`${cfg.title} — every request counted · ${mxsPeriodText(st)}`], []].concat(aoa));
-  ws["!cols"] = [{ wch: 8 }, { wch: 30 }, { wch: 22 }, { wch: 12 }, { wch: 10 }, { wch: 80 }];
+  ws["!cols"] = [{ wch: 8 }, { wch: 30 }, { wch: 22 }, { wch: 12 }, { wch: 10 }, { wch: 80 }, { wch: 20 }];
   ws["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 2, c: 0 }, e: { r: aoa.length + 1, c: head.length - 1 } }) };
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "Counted");
@@ -1110,12 +1117,12 @@ function mxsExportCounted(cfg, S, st) {
 function mxsExportHits(cfg, S, st) {
   if (typeof XLSX === "undefined" || typeof pmrDownloadXlsxB64 !== "function") { alert("The Excel library isn't loaded yet. Try again in a moment."); return; }
   const defs = cfg.metrics.concat(cfg.manual || []);
-  const head = ["Metric", "Metric name", "Request", "Date", "Result", "Detail", "POC"];
+  const head = ["Metric", "Metric name", "Request", "Date", "Result", "Detail", "TTI POC"];
   const aoa = [head];
   for (const d of defs) {
     const s = S[d.code];
     if (!s) continue;
-    const row = (x, res) => aoa.push([d.code, d.name, x.id, x.date || "", res, x.text || "", x.poc || ""]);
+    const row = (x, res) => aoa.push([d.code, d.name, x.id, x.date || "", res, x.text || "", x.tti || ""]);
     for (const x of s.missed) row(x, "Missed");
     for (const x of (s.relief || [])) row(x, "Relieved");
     if (mxsIsLive(st)) for (const x of (s.open || [])) row(x, x.relieved ? "Relieved — not finished yet" : "Tagged — not finished yet");
@@ -1134,12 +1141,12 @@ function renderSrfWatch(host) { mxsDraw(mxsShell(host)); }
 function mxsLegacyRows(res) {
   const legacy = res.legacy;
   if (!legacy) return { html: "", n: 0 };
-  const rows = legacy.fails.map((row) => ({ id: _mxIdOf(row.wmtr_full), date: _mxDeliveredDmy(row), text: legacy.def ? legacy.def.failReason(row) : "" }));
+  const rows = legacy.fails.map((row) => ({ id: _mxIdOf(row.wmtr_full), date: _mxDeliveredDmy(row), text: legacy.def ? legacy.def.failReason(row) : "", tti: norm(row.tti_poc) }));
   return { n: rows.length, html: `<details class="mxs-row" data-m="1"><summary>
       <span class="copx-dot red"></span>
       <span class="mxs-nm">Other manual flags ${mxsHelp("Other manual flags", "A note in the Revision Number field flags a delivered WMTR. Use <code>[MISS: CODE]</code> tags in Shipping Team Notes for new flags.")}</span>
       <span class="mxs-score"></span><span class="mxs-miss"><span class="copx-pill r">${rows.length} flagged</span></span><span class="mxs-watch"></span><span class="mxs-chev" aria-hidden="true">›</span></summary>
-      <div class="mxs-body">${mxsList("Flagged — delivered", rows, (x) => `<tr><td class="id">${esc(x.id)}</td><td class="dt">${esc(x.date)}</td><td colspan="2">${esc(x.text)}</td></tr>`)}</div></details>` };
+      <div class="mxs-body">${mxsList("Flagged — delivered", rows, (x) => `<tr><td class="id">${esc(x.id)}</td><td class="dt">${esc(x.date)}</td><td>${esc(x.text)}</td><td class="poc">${esc(x.tti)}</td></tr>`)}</div></details>` };
 }
 function mxsDraw(box) {
   mxsScorecard(box, {
@@ -1268,6 +1275,9 @@ function mxpCompute(startIso, endIso) {
     }
   }
   for (const k of Object.keys(S)) S[k].watch.sort((x, y) => (x.sev === y.sev ? 0 : x.sev === "r" ? -1 : 1));
+  const pocs = {};
+  for (const p of D.prs) pocs[mxsIdShort(p.wmtr)] = p.poc;
+  mxsStampPoc(S, pocs);
   return { S, nDone, nActive };
 }
 function renderPrMetrics(host) {
@@ -1359,6 +1369,11 @@ function mxsReliefNote(text, def) {
 /** A [MISS: …] tag on a request that isn't finished yet, kept for the hits report (2.9.64). */
 function mxTagOpen(s, id, poc, text, relieved) {
   if (s) (s.open || (s.open = [])).push({ id, poc: poc || "", text, relieved: !!relieved });
+}
+/** TTI POC on every metric list (2.9.67): pocs = request id -> TTI POC Name, stamped as x.tti. */
+function mxsStampPoc(S, pocs) {
+  for (const k of Object.keys(S)) for (const l of ["watch", "missed", "relief", "fix", "counted", "open"])
+    for (const x of (S[k][l] || [])) { const p = pocs[x.id] || ""; x.tti = p === "Unassigned" ? "" : p; }
 }
 const mxsWatchSort = (S) => { for (const k of Object.keys(S)) S[k].watch.sort((x, y) => (x.sev === y.sev ? 0 : x.sev === "r" ? -1 : 1)); };
 
@@ -1453,6 +1468,9 @@ function mxlCompute(startIso, endIso) {
     if (ew) w(est, ew.sev, ew.text);
   }
   mxsWatchSort(S);
+  const pocs = {};
+  for (const p of D.pls) pocs[p.wmtr] = p.poc;
+  mxsStampPoc(S, pocs);
   return { S, nDone: scored.size, nActive };
 }
 function renderPlsMetrics(host) {
@@ -1546,6 +1564,9 @@ function mxgCompute(startIso, endIso) {
     }
   }
   mxsWatchSort(S);
+  const pocs = {};
+  for (const r of mxlangRecords()) pocs[r.wmtr] = r.poc;
+  mxsStampPoc(S, pocs);
   return { S, nDone: scored.size, nActive };
 }
 function renderLangMetrics(host) {
@@ -1943,7 +1964,7 @@ function mxrDraw(box) {
       const counted = ((g.all[d.code] && g.all[d.code].counted) || []).map((x) => Object.assign({ q: qOf(x.iso) }, x));
       const excHtml = !list.length ? "" : `<div class="mxs-list"><h4>Exceptions <span>${list.length}</span>
           <button type="button" class="copx-btn sm ghost mxr-copy" data-exc="${esc(g.t + "|" + d.code)}" title="Copy as a table for the slide: Request ID, quarter, date, detail, POC, status">Copy</button></h4>
-          <table>${list.map((y) => `<tr><td class="id">${esc(y.x.id)}</td><td class="dt">${esc([y.q, y.x.date].filter(Boolean).join(" · "))}</td><td>${esc(y.x.text)}</td><td class="poc">${esc(y.x.poc || "")}</td><td class="dt">${y.st === "Missed" ? `<span class="copx-pill r">Missed</span>` : `<span class="copx-pill a">${esc(y.st)}</span>`}</td></tr>`).join("")}</table></div>`;
+          <table>${list.map((y) => `<tr><td class="id">${esc(y.x.id)}</td><td class="dt">${esc([y.q, y.x.date].filter(Boolean).join(" · "))}</td><td>${esc(y.x.text)}</td><td class="poc" title="TTI POC">${esc(y.x.tti || "")}</td><td class="poc">${esc(y.x.poc || "")}</td><td class="dt">${y.st === "Missed" ? `<span class="copx-pill r">Missed</span>` : `<span class="copx-pill a">${esc(y.st)}</span>`}</td></tr>`).join("")}</table></div>`;
       return `<details class="mxs-row" data-code="${esc(d.code)}"><summary style="${grid}">${nm}${tds}${pills}<span class="mxs-chev" aria-hidden="true">›</span></summary>
         <div class="mxs-body">${excHtml}${mxsCounted(counted, d.code)}</div></details>`;
     }).join("");

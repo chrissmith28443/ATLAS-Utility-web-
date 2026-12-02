@@ -13,6 +13,15 @@
 
 const ATLAS_CHANGELOG = [
   {
+    version: "2.9.67",
+    title: "Metrics: TTI POC on every metric list",
+    notes: [
+      "Click a metric card on the WMTR (SRF, PR) or PLS (PLS, IR / DTR) scorecards and every list under it (Watch, Missed, Relieved, Can't score and All counted) now shows each request's TTI POC.",
+      "The TTI POC goes along with Copy and Excel, and into the Reports menu's Hits report and Every request counted files.",
+      "The PMR view's Exceptions and All counted lists show the TTI POC too.",
+    ],
+  },
+  {
     version: "2.9.66",
     title: "Metrics: copy or export any metric list",
     notes: [

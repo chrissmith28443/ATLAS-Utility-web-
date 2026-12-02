@@ -529,30 +529,40 @@ const MXS_METRICS = [
   { code: "R5", key: "docs", name: "Shipping documents", green: 1, yellow: 0.99,
     req: "Every required shipping document attached to the WMTR.", src: "Attachment List" },
   { code: "R6", key: "itn", name: "Customs filings", green: 1, yellow: 1, tags: ["R6", "CUSTOMS", "FILING"], tag: "CUSTOMS",
-    req: "AES filed (ITN) before departure on US exports. Other filing errors: tag them.", src: "ITN / NOEEI Citation, departure dates, plus [MISS: CUSTOMS] tags" },
+    req: "AES filed (ITN) before departure on US exports. Other filing errors: tag them.", src: "ITN / NOEEI Citation, departure dates, plus [MISS: CUSTOMS] tags",
+    tip: "A customs filing error other than a late AES / ITN (that one is checked automatically)." },
   { code: "O2", key: "tracking", name: "Tracking details", green: 0.98, yellow: 0.95,
     req: "Carrier and AWB/BoL entered in Shipping Activity.", src: "Shipping Activity › AWB/BoL" },
   { code: "O3", key: "daily", name: "Daily status updates", green: 1, yellow: 0.95,
     req: "A status update every business day until delivery.", src: "Daily Status History" },
 ];
-/* No ATLAS field: tracked by tag. tags[] = codes accepted; tag = the one we suggest. */
+/* No ATLAS field: tracked by tag. tags[] = codes accepted; tag = the one we suggest.
+   tip = plain-English definition shown in the code hovers (2.9.64). */
 const MXS_MANUAL = [
   { code: "Q2", name: "Shipment indicators", green: 1, yellow: 0.98, tags: ["Q2", "INDICATOR", "INDICATORS", "TEMP"], tag: "INDICATOR",
-    req: "Temperature, perishable, shock or orientation indicator violated." },
+    req: "Temperature, perishable, shock or orientation indicator violated.",
+    tip: "A warning label or sensor on the package (temperature, perishable, shock or tilt) was set off, showing it was mishandled." },
   { code: "C2", name: "Pre-solicited rates", green: 0.95, yellow: 0.90, tags: ["C2", "RATES", "RATE"], tag: "RATES",
-    req: "Pre-solicited freight rate not used." },
+    req: "Pre-solicited freight rate not used.",
+    tip: "The pre-negotiated freight rate wasn't used." },
   { code: "R1", name: "Free of VAT and duty", green: 1, yellow: 0.99, tags: ["R1", "VAT", "DUTY", "TAX"], tag: "VAT",
-    req: "VAT, duty, taxes or fees paid at customs clearance." },
+    req: "VAT, duty, taxes or fees paid at customs clearance.",
+    tip: "VAT, duty, taxes or fees were paid at customs clearance." },
   { code: "R2", name: "Export-controlled handling", green: 1, yellow: 0.99, tags: ["R2", "EXPORT", "ITAR", "ECM"], tag: "EXPORT",
-    req: "Export-controlled material handling, marking or accountability issue." },
+    req: "Export-controlled material handling, marking or accountability issue.",
+    tip: "A handling, marking or accountability problem with export-controlled (ITAR / EAR-controlled) material." },
   { code: "R3", name: "HAZMAT handling", green: 1, yellow: 0.99, tags: ["R3", "HAZMAT", "DG"], tag: "HAZMAT",
-    req: "HAZMAT identification, marking or handling issue." },
+    req: "HAZMAT identification, marking or handling issue.",
+    tip: "A hazardous-materials (dangerous goods) problem with identification, marking or handling, e.g. a hazmat rejection." },
   { code: "R4", name: "ESOH compliance", green: 1, yellow: 0.99, tags: ["R4", "ESOH", "SAFETY"], tag: "ESOH",
-    req: "Safety or environmental incident (Significant Incident Report)." },
+    req: "Safety or environmental incident (Significant Incident Report).",
+    tip: "Environment, Safety & Occupational Health: a safety or environmental incident that needs a Significant Incident Report." },
   { code: "R7", name: "Packaging", green: 1, yellow: 0.98, tags: ["R7", "PACKAGING"], tag: "PACKAGING",
-    req: "Packaging not per best practice or regulations." },
+    req: "Packaging not per best practice or regulations.",
+    tip: "Packaging didn't follow best practice or regulations." },
   { code: "M4", name: "Lost or damaged cargo", green: 1, yellow: 1, tags: ["M4", "LOST", "DAMAGED", "DAMAGE"], tag: "DAMAGED",
-    req: "Cargo lost or damaged." },
+    req: "Cargo lost or damaged.",
+    tip: "Cargo was lost or damaged in transit." },
 ];
 const MXS_MISS_RE = /\[\s*MISS\s*[:\-–—]?\s*([^\]]*)\]\s*([^\[]*)/gi;
 /** Notes text -> [{ code: metric code, reason }] for every [MISS: …] tag. defs = the metrics
@@ -637,11 +647,21 @@ function mxsCompute(startIso, endIso) {
   // COP rows: who's delivered in the window, who's still in progress (+ POC).
   if (!MxSrf._b || MxSrf._b.grid !== grid) MxSrf._b = { grid, all: (typeof copBuildAll === "function" ? copBuildAll() : null) };
   const b = MxSrf._b.all || { active: [], closed: [] };
-  const delivered = [], active = [];
+  const delivered = [], active = [], tagOnly = [];
+  // Last Workflow Logs stamp = when a request was closed or cancelled.
+  const lastStampIso = (r) => { let t = null; for (const e of (r.rec.wfl || [])) if (e.dt && (!t || e.dt > t)) t = e.dt; return t ? xtIso(t) : ""; };
   for (const r of b.active.concat(b.closed)) {
-    if (/^cancel/i.test(r.status || "")) continue;
+    const cancelled = /^cancel/i.test(r.status || "");
     let dIso = "";
     try { const d = xtParseDate(r.rec.f["delivery date"]); dIso = d ? xtIso(d) : ""; } catch (e) { dIso = ""; }
+    // 2.9.64 (user): a [MISS: …] tag on an SRF closed or cancelled with no Delivery Date (e.g. a lost
+    // shipment) still counts as a hit on the tagged metric, dated when it was closed or cancelled.
+    if (!dIso && (cancelled || b.closed.indexOf(r) !== -1) && mxsParseMiss(r.rec.ship && r.rec.ship[COP_SHIP_FIELDS.notes]).length) {
+      const e = lastStampIso(r);
+      if (inWin(e)) tagOnly.push({ r, iso: e, cancelled });
+      continue;
+    }
+    if (cancelled) continue;
     if (dIso) { if (inWin(dIso) && !(typeof pmrSrfRelieved === "function" && pmrSrfRelieved(r.wmtr, dIso))) delivered.push({ r, iso: dIso }); }
     else if (!r.closed && b.active.indexOf(r) !== -1) active.push(r);
   }
@@ -665,14 +685,26 @@ function mxsCompute(startIso, endIso) {
     for (const d of MXS_MANUAL) {
       S[d.code].total += 1;
       const t = tags.find((x) => x.code === d.code), text = (t && t.reason) || "Tagged in Shipping Team Notes";
-      if (t && rel.has(d.code)) { S[d.code].pass += 1; S[d.code].relief.push({ id: idOf(r.wmtr), date: mxIsoToDmy(iso), text }); mxCnt(S[d.code], idOf(r.wmtr), iso, text + " ([RELIEF] tag)", "relief"); }
+      if (t && rel.has(d.code)) { S[d.code].pass += 1; mxCnt(S[d.code], idOf(r.wmtr), iso, text + mxsReliefNote(r.rec.ship && r.rec.ship[COP_SHIP_FIELDS.notes], d), "relief"); }
       else if (t) { miss(d.code, r.wmtr, iso, text); mxCnt(S[d.code], idOf(r.wmtr), iso, text, "miss"); }
       else { S[d.code].pass += 1; mxCnt(S[d.code], idOf(r.wmtr), iso, "Not tagged"); }
     }
     const r6 = tags.find((x) => x.code === "R6");
-    if (r6 && rel.has("R6") && !S.R6.missed.some((x) => x.id === idOf(r.wmtr))) mxCnt(S.R6, idOf(r.wmtr), iso, (r6.reason || "Tagged in Shipping Team Notes") + " ([RELIEF] tag)", "relief");
+    if (r6 && rel.has("R6") && !S.R6.missed.some((x) => x.id === idOf(r.wmtr))) mxCnt(S.R6, idOf(r.wmtr), iso, (r6.reason || "Tagged in Shipping Team Notes") + mxsReliefNote(r.rec.ship && r.rec.ship[COP_SHIP_FIELDS.notes], S.R6.def), "relief");
     else if (r6 && !S.R6.missed.some((x) => x.id === idOf(r.wmtr))) { miss("R6", r.wmtr, iso, r6.reason || "Tagged in Shipping Team Notes"); mxCnt(S.R6, idOf(r.wmtr), iso, r6.reason || "Tagged in Shipping Team Notes", "miss"); }
     else if (okText.R6) mxCnt(S.R6, idOf(r.wmtr), iso, okText.R6, okRes.R6);
+  }
+  // Tagged, closed / cancelled, never delivered: counted on the tagged metrics only.
+  for (const { r, iso, cancelled } of tagOnly) {
+    const notes = r.rec.ship && r.rec.ship[COP_SHIP_FIELDS.notes], rel = tagRelief(r);
+    const why = cancelled ? " (cancelled, no Delivery Date)" : " (closed, no Delivery Date)";
+    for (const t of mxsParseMiss(notes)) {
+      const s = S[t.code], text = (t.reason || "Tagged in Shipping Team Notes") + why;
+      if (!s) continue;
+      s.total += 1;
+      if (rel.has(t.code)) { if (t.code !== "R6") s.pass += 1; mxCnt(s, idOf(r.wmtr), iso, text + mxsReliefNote(notes, s.def), "relief"); }
+      else { miss(t.code, r.wmtr, iso, text); mxCnt(s, idOf(r.wmtr), iso, text, "miss"); }
+    }
   }
   S.R6.pass = S.R6.total - S.R6.missed.length;
 
@@ -693,7 +725,8 @@ function mxsCompute(startIso, endIso) {
       const days = x.missing.slice(0, 4).map(mxIsoToDmy).join(", ") + (x.missing.length > 4 ? ` +${x.missing.length - 4} more` : "");
       miss("O3", x.wmtr, "", `${x.missing_count} business day${x.missing_count === 1 ? "" : "s"} with no update: ${days}`);
       mxCnt(S.O3, idOf(x.wmtr), x.last, `${x.missing_count} business day${x.missing_count === 1 ? "" : "s"} with no update: ${days}`, "miss");
-    } else mxCnt(S.O3, idOf(x.wmtr), x.last, `${x.entries} update${x.entries === 1 ? "" : "s"}, every business day ${mxIsoToDmy(x.first)} to ${mxIsoToDmy(x.last)}`);
+    } else if (x.relieved_gaps) mxCnt(S.O3, idOf(x.wmtr), x.last, `${x.relieved_gaps} business day${x.relieved_gaps === 1 ? "" : "s"} with no update ([RELIEF] tag)`, "relief");
+    else mxCnt(S.O3, idOf(x.wmtr), x.last, `${x.entries} update${x.entries === 1 ? "" : "s"}, every business day ${mxIsoToDmy(x.first)} to ${mxIsoToDmy(x.last)}`);
   } catch (e) { /* leave O3 empty */ }
   // Q1 / C6 / O2 (row metrics) + legacy manual note.
   const det = mxRowMetricDetail(grid, startIso, endIso, ["qc", "cost_srf", "tracking", "manual"]);
@@ -730,9 +763,14 @@ function mxsCompute(startIso, endIso) {
     }
     try { if (typeof copXt === "function" && copXt(r.rec, r.status).xrow.rejected === "Yes") w("Q1", "r", "Rejected in review. Counts as a QC issue when delivered."); } catch (e) { /* skip */ }
     const rel = tagRelief(r);
-    for (const t of mxsParseMiss(r.rec.ship && r.rec.ship[COP_SHIP_FIELDS.notes])) if (!rel.has(t.code)) w(t.code, "r", (t.reason || "Tagged") + ". Counts when delivered.");
+    for (const t of mxsParseMiss(r.rec.ship && r.rec.ship[COP_SHIP_FIELDS.notes])) {
+      mxTagOpen(S[t.code], idOf(r.wmtr), r.poc || "", t.reason || "Tagged in Shipping Team Notes", rel.has(t.code));
+      if (!rel.has(t.code)) w(t.code, "r", (t.reason || "Tagged") + ". Counts when delivered.");
+    }
   }
   for (const k of Object.keys(S)) S[k].watch.sort((x, y) => (x.sev === y.sev ? 0 : x.sev === "r" ? -1 : 1));
+  // 2.9.64: every relieved hit (any metric, not just tags) is listed as Relief, so it still reports.
+  for (const k of Object.keys(S)) S[k].relief = (S[k].counted || []).filter((x) => x.res === "relief").map((x) => ({ id: x.id, date: x.date, text: x.text }));
   return { S, legacy, nDelivered: delivered.length, nActive: active.length };
 }
 
@@ -763,7 +801,7 @@ function mxsTagLegend(defs, where, example) {
     <span class="pop" role="tooltip"><b class="t">Tag a miss ATLAS has no field for</b>
       Type a tag in ${where}, then the reason:<br>
       <code>${esc(example)}</code>
-      <span class="rcs">${defs.map((d) => `<button type="button" class="rc" data-miss="${esc(d.tag)}" title="Copy [MISS: ${esc(d.tag)}] to the clipboard"><b>${esc(d.tag)}</b><span>${esc(d.code)} · ${esc(d.name)}</span><i>Copy</i></button>`).join("")}</span>
+      <span class="rcs">${defs.map((d) => `<button type="button" class="rc" data-miss="${esc(d.tag)}" title="Copy [MISS: ${esc(d.tag)}] to the clipboard"><b>${esc(d.tag)}</b><span>${esc(d.code)} · ${esc(d.name)}${d.tip ? `<small class="tip">${esc(d.tip)}</small>` : ""}</span><i>Copy</i></button>`).join("")}</span>
       <span class="ex"><b>Click a code to copy its tag.</b> A tagged request counts as a miss once it's finished in the period. One request can carry several tags.<br>Relief granted? Add the same word as a relief tag, <code>[RELIEF: ${esc(defs[0] ? defs[0].tag : "CODE")}] reason</code>, and the miss counts as a pass.</span></span></span>`;
 }
 function mxsWireCommon(box, redraw, st) {
@@ -927,13 +965,14 @@ function mxsScorecard(box, cfg) {
       <span class="copx-dot ${stt === "issue" ? "red" : stt === "warn" ? "amber" : stt === "none" ? "none" : ""}"></span>
       <span class="mxs-nm"><b>${esc(d.code)}</b> ${esc(d.name)} ${hov}</span>
       <span class="mxs-score">${p === null ? `<span class="of">${esc(cfg.emptyWord)}</span>` : `<span class="pct">${p}%</span> <span class="of">${s.pass} of ${s.total}</span>`}</span>
-      <span class="mxs-miss">${s.missed.length ? `<span class="copx-pill r">${s.missed.length} missed</span>` : ""}${fx.length ? `<span class="copx-pill a" title="Finished, but a record is missing so it can't be scored">${fx.length} to fix</span>` : ""}${reds ? `<span class="copx-pill r">${reds} will miss</span>` : ""}${ambers ? `<span class="copx-pill a">${ambers} at risk</span>` : ""}</span>
+      <span class="mxs-miss">${s.missed.length ? `<span class="copx-pill r">${s.missed.length} missed</span>` : ""}${(s.relief || []).length ? `<span class="copx-pill t" title="Hits excused by a [RELIEF] tag. They count as a pass but still show in the hits report">${s.relief.length} relieved</span>` : ""}${fx.length ? `<span class="copx-pill a" title="Finished, but a record is missing so it can't be scored">${fx.length} to fix</span>` : ""}${reds ? `<span class="copx-pill r">${reds} will miss</span>` : ""}${ambers ? `<span class="copx-pill a">${ambers} at risk</span>` : ""}</span>
       <button type="button" class="mxs-x" aria-label="Close">×</button></div>`;
     const doneRow = (x) => `<tr><td class="id">${esc(x.id)}</td><td class="dt">${esc(x.date)}</td><td colspan="2">${esc(x.text)}</td></tr>`;
     return `<details class="mxs-row mxs-pane" data-code="${esc(d.code)}" data-w="${s.watch.length ? 1 : 0}" data-m="${s.missed.length || fx.length ? 1 : 0}"><summary></summary>
       <div class="mxs-body">${head}
         ${mxsList("Watch — in progress", s.watch, (x) => `<tr><td class="id">${esc(x.id)}</td><td>${sevPill[x.sev]}</td><td>${esc(x.text)}</td><td class="poc">${esc(x.poc)}</td></tr>`)}
         ${mxsList(cfg.missedTitle, s.missed, doneRow)}
+        ${mxsList("Relieved — still a hit, counts as a pass", s.relief || [], doneRow)}
         ${mxsList("Can't score — fix in ATLAS", fx, doneRow)}
         ${mxsCounted(s.counted, d.code)}
       </div></details>`;
@@ -944,7 +983,8 @@ function mxsScorecard(box, cfg) {
       <div class="copx-hd">
         <h2>${esc(cfg.title)}</h2>
         <span class="n">${esc(mxsPeriodText(st))} · ${res.nDone} ${esc(cfg.doneWord)}${live ? ` · ${res.nActive} in progress` : ""}</span>
-        <span class="acts">${mxsHelp("How this works", cfg.how +
+        <span class="acts"><button type="button" class="copx-ibtn mxs-hits" title="Hits report — every metric hit in this period, missed or relieved, to Excel" aria-label="Export the hits report to Excel"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2"/></svg></button>${mxsHelp("How this works", cfg.how +
+          `<br><b>Relieved</b> lists hits excused by a <code>[RELIEF: …]</code> tag: they count as a pass but are still listed. The download icon exports every hit in the period, missed or relieved, to Excel.` +
           `<br><span class="ex">Opens on the current half. Pick any fiscal year, half or quarter below to look back; the Watch list only shows for a period that includes today.</span>`, "mxs-how")}</span>
       </div>
       <div class="mx-pick mxs-pick"></div>
@@ -965,6 +1005,8 @@ function mxsScorecard(box, cfg) {
   mxsWireCommon(box, () => mxsScorecard(box, cfg), st);
   mxsWireTiles(box, st);
   mxsWireCounted(box);
+  const hb = box.querySelector(".mxs-hits");
+  if (hb) hb.addEventListener("click", () => mxsExportHits(cfg, S, st));
   box.querySelectorAll(".mxs-pane .mxs-x").forEach((x) => x.addEventListener("click", () => {
     const pane = x.closest(".mxs-pane");
     pane.open = false;
@@ -972,6 +1014,31 @@ function mxsScorecard(box, cfg) {
     if (t) t.classList.remove("on");
   }));
   mxsApplyFocus(box);
+}
+
+/** Hits report (2.9.64): every metric hit in the picked period, missed or relieved, one row each,
+    plus requests tagged [MISS: …] that aren't finished yet. So e.g. every lost shipment can be pulled,
+    relieved at the PMR or not. Relieved hits count as a pass on the scorecard. */
+function mxsExportHits(cfg, S, st) {
+  if (typeof XLSX === "undefined" || typeof pmrDownloadXlsxB64 !== "function") { alert("The Excel library isn't loaded yet. Try again in a moment."); return; }
+  const defs = cfg.metrics.concat(cfg.manual || []);
+  const head = ["Metric", "Metric name", "Request", "Date", "Result", "Detail", "POC"];
+  const aoa = [head];
+  for (const d of defs) {
+    const s = S[d.code];
+    if (!s) continue;
+    const row = (x, res) => aoa.push([d.code, d.name, x.id, x.date || "", res, x.text || "", x.poc || ""]);
+    for (const x of s.missed) row(x, "Missed");
+    for (const x of (s.relief || [])) row(x, "Relieved");
+    if (mxsIsLive(st)) for (const x of (s.open || [])) row(x, x.relieved ? "Relieved — not finished yet" : "Tagged — not finished yet");
+  }
+  if (aoa.length === 1) aoa.push(["", "", "", "", "No metric hits in this period", "", ""]);
+  const ws = XLSX.utils.aoa_to_sheet([[`${cfg.title} — hits report · ${mxsPeriodText(st)}`], []].concat(aoa));
+  ws["!cols"] = [{ wch: 8 }, { wch: 30 }, { wch: 22 }, { wch: 12 }, { wch: 26 }, { wch: 70 }, { wch: 20 }];
+  ws["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 2, c: 0 }, e: { r: aoa.length + 1, c: head.length - 1 } }) };
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Hits");
+  pmrDownloadXlsxB64(XLSX.write(wb, { type: "base64", bookType: "xlsx" }), `${String(cfg.service || "Metrics").replace(/\W+/g, "_")}_Hits_${fileStamp()}.xlsx`);
 }
 
 /* ---------------- WMTR › SRF ---------------- */
@@ -1063,7 +1130,7 @@ function mxpCompute(startIso, endIso) {
       if (!inWin(iso)) continue;
       nDone++;
       const miss = (code, text) => {
-        if (rel.has(code)) { S[code].pass++; S[code].relief.push({ id, date: mxIsoToDmy(iso), text }); mxCnt(S[code], id, iso, text + " ([RELIEF] tag)", "relief"); return; }
+        if (rel.has(code)) { const t2 = text + mxsReliefNote(gc[p.wmtr.toUpperCase()], S[code].def); S[code].pass++; S[code].relief.push({ id, date: mxIsoToDmy(iso), text: t2 }); mxCnt(S[code], id, iso, t2, "relief"); return; }
         S[code].missed.push({ id, date: mxIsoToDmy(iso), text }); mxCnt(S[code], id, iso, text, "miss");
       };
       // S3 — first Compliance approval -> first estimate sent to DTRA.
@@ -1109,7 +1176,7 @@ function mxpCompute(startIso, endIso) {
         else if (d === 0) w("S2", "a", "PO due today");
       } else if (p.poExpected && !p.poCount) w("S2", "a", "No “PR – PO Issued” entry in the Activity Tracker");
       if (costScored(row) && xtCostOver(row)) w("C5", "r", `${xtCostOverPct(row)}% over the approved estimate. Counts when completed unless re-approved.`);
-      for (const t of tags) w(t.code, "r", (t.reason || "Tagged") + ". Counts when completed.");
+      for (const t of tags) { mxTagOpen(S[t.code], id, p.poc === "Unassigned" ? "" : p.poc, t.reason || "Tagged in General Comments", rel.has(t.code)); w(t.code, "r", (t.reason || "Tagged") + ". Counts when completed."); }
     }
   }
   for (const k of Object.keys(S)) S[k].watch.sort((x, y) => (x.sev === y.sev ? 0 : x.sev === "r" ? -1 : 1));
@@ -1188,6 +1255,23 @@ function mxsParseRelief(text, defs) {
   }
   return out;
 }
+/** " — relieved: <reason>" from the [RELIEF: …] tag that covers metric def (its code, a tag word or ALL);
+    " ([RELIEF] tag)" when the tag gave no reason or was another code (2.9.64). */
+function mxsReliefNote(text, def) {
+  const re = /\[\s*RELIEF\s*[:\-–—]?\s*([^\]]*)\]\s*([^\[]*)/gi, s = String(text || "");
+  let m;
+  while ((m = re.exec(s))) {
+    const codes = m[1].toUpperCase().split(/[\s,;\/&+]+/).filter(Boolean);
+    if (!codes.some((c) => c === def.code || c === "ALL" || c === "*" || (def.tags || []).indexOf(c) !== -1)) continue;
+    const why = norm(m[2]).replace(/[\s.;,]+$/, "");
+    return why ? ` — relieved: ${why}` : " ([RELIEF] tag)";
+  }
+  return " ([RELIEF] tag)";
+}
+/** A [MISS: …] tag on a request that isn't finished yet, kept for the hits report (2.9.64). */
+function mxTagOpen(s, id, poc, text, relieved) {
+  if (s) (s.open || (s.open = [])).push({ id, poc: poc || "", text, relieved: !!relieved });
+}
 const mxsWatchSort = (S) => { for (const k of Object.keys(S)) S[k].watch.sort((x, y) => (x.sev === y.sev ? 0 : x.sev === "r" ? -1 : 1)); };
 
 /* ---------------- PLS ----------------
@@ -1228,7 +1312,7 @@ function mxlCompute(startIso, endIso) {
     const tags = mxsParseMiss(note, tagDefs), relief = mxsParseRelief(note, MXL_METRICS);
     const tag = (code) => tags.find((x) => x.code === code);
     // rel = relief granted: it counts as a pass, but the PMR lists it as "Relief".
-    const miss = (code) => (iso, text, rel) => { scored.add(id); S[code][rel ? "relief" : "missed"].push({ id, date: iso ? mxIsoToDmy(iso) : "", text, poc: p.ctpm || "" }); };
+    const miss = (code) => (iso, text, rel) => { scored.add(id); S[code][rel ? "relief" : "missed"].push({ id, date: iso ? mxIsoToDmy(iso) : "", text: rel ? text + mxsReliefNote(note, S[code].def) : text, poc: p.ctpm || "" }); };
     const simple = mxlIsSimple(p), est = simple ? "S7" : "S8", days = simple ? 3 : 5;
     const poc = p.poc === "Unassigned" ? "" : p.poc;
     const w = (code, sev, text) => S[code].watch.push({ id, poc, sev, text });
@@ -1267,13 +1351,13 @@ function mxlCompute(startIso, endIso) {
           : `Trip ended ${mxsDmy(p.end)}, AAR due ${mxsDmy(aarDue)} (${needs}); not tagged late`, t ? (rel ? "relief" : "miss") : "pass");
       } else if (xtIso(p.end) <= todayIso && iso > todayIso) {
         const d = pmDays(today, aarDue);
-        if (tag("M10")) w("M10", "r", (tag("M10").reason || "Tagged") + ". Counts when the AAR falls due.");
+        if (tag("M10")) { mxTagOpen(S.M10, id, poc, tag("M10").reason || "Tagged in General Comments", relief.has("M10")); w("M10", "r", (tag("M10").reason || "Tagged") + ". Counts when the AAR falls due."); }
         else if (d <= 7) w("M10", "a", `AAR due ${mxsDmy(aarDue)}`);
       }
     }
     if (!/^(ready to invoice|invoiced)$/i.test(p.status)) {             // includes Completed: cost still being settled
       if (over) w("C4", "r", `${over}% over the approved estimate. Counts at Ready To Invoice unless re-approved.`);
-      else if (tag("C4")) w("C4", "r", (tag("C4").reason || "Tagged") + ". Counts at Ready To Invoice.");
+      else if (tag("C4")) { mxTagOpen(S.C4, id, poc, tag("C4").reason || "Tagged in General Comments", relief.has("C4")); w("C4", "r", (tag("C4").reason || "Tagged") + ". Counts at Ready To Invoice."); }
     }
     if (p.closed) continue;
     nActive++;
@@ -1348,7 +1432,7 @@ function mxgCompute(startIso, endIso) {
   for (const r of mxlangRecords()) {
     if (/^cancel/i.test(r.status) || r.lane === "draft") continue;
     const id = r.wmtr, relief = mxsParseRelief(r.note, MXG_METRICS);
-    const miss = (code) => (iso, text, rel) => S[code][rel ? "relief" : "missed"].push({ id, date: iso ? mxIsoToDmy(iso) : "", text, poc: r.poc === "Unassigned" ? "" : r.poc });
+    const miss = (code) => (iso, text, rel) => S[code][rel ? "relief" : "missed"].push({ id, date: iso ? mxIsoToDmy(iso) : "", text: rel ? text + mxsReliefNote(r.note, S[code].def) : text, poc: r.poc === "Unassigned" ? "" : r.poc });
     const w = (code, sev, text) => S[code].watch.push({ id, poc: r.poc === "Unassigned" ? "" : r.poc, sev, text });
     if (mxEstScore(S.S5, r.wfl, 5, inWin, relief.has("S5"), miss("S5"), id)) scored.add(id);
     if (r.type === "dtr" && r.done && inWin(xtIso(r.done))) {

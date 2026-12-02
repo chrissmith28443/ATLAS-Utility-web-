@@ -613,7 +613,7 @@ function copReliefLegend() {
       ${miss.length ? `<span class="kh m"><span class="kind m">MISS</span><b>Log a miss</b> on a manually tracked metric</span>
       These metrics have no ATLAS field, so the tag is the only record (a HAZMAT rejection, VAT charged, damaged cargo…). The request counts as a <b>miss</b> once it's delivered in the period.<br>
       <code>[MISS: HAZMAT] Rejected at origin, UN number missing from the label</code>
-      <span class="rcs m">${miss.map((d) => `<button type="button" class="rc" data-miss="${esc(d.tag)}" title="Copy [MISS: ${esc(d.tag)}] to the clipboard — logs a miss"><b>${esc(d.tag)}</b><span>${esc(d.name)} (${esc(d.code)})</span><i>Copy</i></button>`).join("")}</span>` : ""}
+      <span class="rcs m">${miss.map((d) => `<button type="button" class="rc" data-miss="${esc(d.tag)}" title="Copy [MISS: ${esc(d.tag)}] to the clipboard — logs a miss"><b>${esc(d.tag)}</b><span>${esc(d.name)} (${esc(d.code)})${d.tip ? `<small class="tip">${esc(d.tip)}</small>` : ""}</span><i>Copy</i></button>`).join("")}</span>` : ""}
       <span class="kh r"><span class="kind r">RELIEF</span><b>Excuse a miss</b> — counts as a pass</span>
       The item shows “Relieved” with the reason, for everyone, instead of a miss.<br>
       <code>[RELIEF: RFQ] DTRA asked for the quote before packing</code>
@@ -2155,6 +2155,7 @@ body.theme-dark .copx-ibtn.go{color:#66bb6a}
 .copx-help .pop .kind.r{background:var(--ax-green-soft);color:var(--ax-green);border:1px solid var(--ax-green)}
 .copx-help .pop .rcs.m .rc{grid-template-columns:84px 1fr auto} .copx-help .pop .rcs.m .rc b{color:var(--ax-red)}
 .copx-help .pop .rcs.r .rc b{color:var(--ax-green)}
+.copx-help .pop .rc small.tip{display:block;font-size:11px;line-height:1.35;color:var(--ax-muted);margin-top:1px}
 .copx-waithd{display:flex;justify-content:flex-end;margin-bottom:6px}
 `;
 

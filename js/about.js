@@ -13,6 +13,17 @@
 
 const ATLAS_CHANGELOG = [
   {
+    version: "2.9.64",
+    title: "Metric hits report; miss codes explained",
+    notes: [
+      "Metrics (SRF, PR, PLS, IR / DTR): every hit excused by a [RELIEF: …] tag now stays listed. Each metric's panel has a \"Relieved\" list under \"Missed\", with the relief reason. It counts as a pass, so it's not a hit on the score. Before, only tagged metrics kept them; relieved RFQ, RDD, daily updates, documents, tracking, QC and cost hits disappeared.",
+      "New hits report: the download icon at the top of each Metrics scorecard exports every hit in the picked period to Excel, one row each, marked Missed or Relieved. In the current period it also lists requests tagged [MISS: …] that aren't delivered or finished yet. Filter by metric to pull, say, every lost shipment (M4), relieved or not.",
+      "Metrics › PMR exceptions now list relieved hits for every SRF metric, not just the tagged ones.",
+      "An SRF tagged [MISS: …] that's closed or cancelled with no Delivery Date (e.g. a lost shipment) now counts as a hit on that metric, dated by its last Workflow Logs entry. A lost shipment given a Delivery Date (the day it was declared lost) counts in that period as usual.",
+      "Each MISS code in \"Relief & miss codes\" (Shipping Operations) and \"How to tag a miss\" (Metrics) now has a one-line plain-English definition, e.g. INDICATOR = a temperature, shock or tilt label on the package was set off; ESOH = Environment, Safety & Occupational Health incident.",
+    ],
+  },
+  {
     version: "2.9.63",
     title: "Relief & miss codes: one list, available right away",
     notes: [

@@ -462,7 +462,9 @@ function pmrDailyUpdateCheck(grid, startIso, endIso) {
     }
 
     // [RELIEF: DAILY] in Shipping Team Notes: still counted, scored as compliant.
-    if (missing.length && typeof xtRelievedBy === "function" && xtRelievedBy(grid, b.wmtr, "daily")) missing.length = 0;
+    // relieved_gaps keeps how many days were excused, so the hit can still be reported (2.9.64).
+    let relievedGaps = 0;
+    if (missing.length && typeof xtRelievedBy === "function" && xtRelievedBy(grid, b.wmtr, "daily")) { relievedGaps = missing.length; missing.length = 0; }
 
     // Entries that fall inside the clipped span (for display).
     const entriesInSpan = b.dates.filter(
@@ -488,6 +490,7 @@ function pmrDailyUpdateCheck(grid, startIso, endIso) {
       late_start: isLateStart,
       missing,
       missing_count: missing.length,
+      relieved_gaps: relievedGaps,
       status: ok ? "OK" : statusBits.join("; "),
     });
   }

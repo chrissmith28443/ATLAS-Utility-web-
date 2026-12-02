@@ -815,10 +815,10 @@ function mxsWireCommon(box, redraw, st) {
   }));
   // A "?" inside a row shows its hover; clicking it shouldn't fold the row.
   box.querySelectorAll("summary .copx-help").forEach((h) => h.addEventListener("click", (e) => e.preventDefault()));
-  box.querySelectorAll(".mxs-tags .rc").forEach((bt) => bt.addEventListener("click", async () => {
-    const ok = typeof copCopyText === "function" && await copCopyText(`[MISS: ${bt.dataset.miss}] `);
+  box.querySelectorAll(".mxs-tags .rc, .mxs-codes .rc").forEach((bt) => bt.addEventListener("click", async () => {
+    const ok = typeof copCopyText === "function" && await copCopyText(bt.dataset.miss ? `[MISS: ${bt.dataset.miss}] ` : `[RELIEF: ${bt.dataset.relief}] `);
     const tag = bt.querySelector("i");
-    box.querySelectorAll(".mxs-tags .rc").forEach((x) => { x.classList.remove("done"); x.querySelector("i").textContent = "Copy"; });
+    box.querySelectorAll(".mxs-tags .rc, .mxs-codes .rc").forEach((x) => { x.classList.remove("done"); x.querySelector("i").textContent = "Copy"; });
     bt.classList.toggle("done", !!ok);
     tag.textContent = ok ? "Copied ✓" : "Couldn't copy";
     setTimeout(() => { bt.classList.remove("done"); tag.textContent = "Copy"; }, 2500);
@@ -978,35 +978,59 @@ function mxsScorecard(box, cfg) {
       </div></details>`;
   };
 
+  // 2.9.65: page header like Shipping Operations — title, counts, Reports menu, codes, help.
+  const codes = cfg.service === "SRF" && typeof copReliefLegend === "function" ? `<span class="mxs-codes">${copReliefLegend()}</span>`
+    : cfg.tagDefs && cfg.tagDefs.length ? mxsTagLegend(cfg.tagDefs, cfg.tagWhere, cfg.tagExample) : "";
+  const dates = st.start && st.end ? `${mxIsoToDmy(st.start)} – ${mxIsoToDmy(st.end)}` : "All time";
   box.innerHTML = `
-    <div class="copx-card">
-      <div class="copx-hd">
-        <h2>${esc(cfg.title)}</h2>
-        <span class="n">${esc(mxsPeriodText(st))} · ${res.nDone} ${esc(cfg.doneWord)}${live ? ` · ${res.nActive} in progress` : ""}</span>
-        <span class="acts"><button type="button" class="copx-ibtn mxs-hits" title="Hits report — every metric hit in this period, missed or relieved, to Excel" aria-label="Export the hits report to Excel"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2"/></svg></button>${mxsHelp("How this works", cfg.how +
-          `<br><b>Relieved</b> lists hits excused by a <code>[RELIEF: …]</code> tag: they count as a pass but are still listed. The download icon exports every hit in the period, missed or relieved, to Excel.` +
-          `<br><span class="ex">Opens on the current half. Pick any fiscal year, half or quarter below to look back; the Watch list only shows for a period that includes today.</span>`, "mxs-how")}</span>
+    <header class="copx-top mxs-top">
+      <h1>${esc(cfg.title)}</h1>
+      <span class="mxs-sub">${res.nDone} ${esc(cfg.doneWord)}${live ? ` · ${res.nActive} in progress` : ""}</span>
+      <div class="acts">
+        <details class="mxs-menu"><summary class="mxs-mbtn" title="Reports for this period">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg>Reports<span class="mxs-caret" aria-hidden="true">▾</span></summary>
+          <div class="mxs-mpop" role="menu">
+            <button type="button" role="menuitem" data-rep="hits"><b>Hits report</b><span>Every miss and relief in this period, to Excel</span></button>
+            <button type="button" role="menuitem" data-rep="counted"><b>Every request counted</b><span>Each metric's full list with its result, to Excel</span></button>
+            <button type="button" role="menuitem" data-rep="pmr"><b>PMR view</b><span>Quarter-by-quarter outcomes and exceptions</span></button>
+          </div></details>
+        ${codes}
+        ${mxsHelp("How this works", cfg.how +
+          `<br><b>Relieved</b> lists hits excused by a <code>[RELIEF: …]</code> tag: they count as a pass but are still listed. <b>Reports › Hits report</b> exports every hit in the period, missed or relieved, to Excel.` +
+          `<br><span class="ex">Opens on the current half. Pick any fiscal year, half or quarter to look back; the Watch list only shows for a period that includes today. Click a metric card for its list.</span>`, "mxs-how")}
       </div>
-      <div class="mx-pick mxs-pick"></div>
+    </header>
+    <section class="copx-card mxs-main">
+      <div class="mxs-bar1"><div class="mx-pick mxs-pick"></div><span class="mxs-dates">${esc(dates)}</span></div>
       <div class="copx-kpis">
         <button type="button" class="copx-kpi g ${onTarget ? "" : "zero"}" disabled title="Metrics at or above target so far"><span class="n">${onTarget} of ${scored.length}</span><span class="l">metrics on target</span></button>
         <button type="button" class="copx-kpi r ${nMissed ? "" : "zero"}" data-open="m" ${nMissed ? "" : "disabled"} title="Finished requests that missed a metric — show them"><span class="n">${nMissed}</span><span class="l">missed${live ? " so far" : ""}</span></button>
         ${live ? `<button type="button" class="copx-kpi r ${nRed ? "" : "zero"}" data-open="w" ${nRed + nAmber ? "" : "disabled"} title="In-progress requests that will miss unless fixed — show them"><span class="n">${nRed}</span><span class="l">will miss</span></button>
         <button type="button" class="copx-kpi a ${nAmber ? "" : "zero"}" data-open="w" ${nRed + nAmber ? "" : "disabled"} title="In-progress requests close to a miss — show them"><span class="n">${nAmber}</span><span class="l">at risk</span></button>` : ""}
       </div>
-      ${mxsTiles([{ t: "", tab: "", defs: shown, S }], live)}
+      ${mxsCards(shown, S, live, manual)}
       <div class="mxs-panes">${shown.map(rowHtml).join("")}</div>
       ${extra.n ? `<div class="mxs-sc">${extra.html}</div>` : ""}
-      <div class="mxs-foot">
-        <span>${quiet.length ? `Tracked by tag, none tagged: ${quiet.map((d) => `<span class="mxs-q" title="${esc(d.code + " · " + d.name + ": " + d.req)}">${esc(d.code)}</span>`).join(" · ")}` : ""}${cfg.footNote || ""}</span>
-        ${cfg.tagDefs && cfg.tagDefs.length ? mxsTagLegend(cfg.tagDefs, cfg.tagWhere, cfg.tagExample) : ""}
-      </div>
-    </div>`;
+      ${quiet.length || cfg.footNote ? `<div class="mxs-foot">
+        <span>${quiet.length ? `<span class="mxs-fl">Tracked by tag · none tagged</span> ${quiet.map((d) => `<span class="mxs-q" title="${esc(d.code + " · " + d.name + ": " + (d.tip || d.req))}">${esc(d.code)}</span>`).join("")}` : ""}${cfg.footNote || ""}</span>
+      </div>` : ""}
+    </section>`;
   mxsWireCommon(box, () => mxsScorecard(box, cfg), st);
   mxsWireTiles(box, st);
   mxsWireCounted(box);
-  const hb = box.querySelector(".mxs-hits");
-  if (hb) hb.addEventListener("click", () => mxsExportHits(cfg, S, st));
+  const menu = box.querySelector(".mxs-menu");
+  if (menu) {
+    menu.querySelectorAll("[data-rep]").forEach((b) => b.addEventListener("click", () => {
+      menu.open = false;
+      if (b.dataset.rep === "hits") mxsExportHits(cfg, S, st);
+      else if (b.dataset.rep === "counted") mxsExportCounted(cfg, S, st);
+      else if (typeof copHubSelect === "function") copHubSelect("pmr");
+    }));
+    document.addEventListener("click", function off(e) {                // click elsewhere closes the menu
+      if (!document.body.contains(menu)) { document.removeEventListener("click", off); return; }
+      if (menu.open && !menu.contains(e.target)) menu.open = false;
+    });
+  }
   box.querySelectorAll(".mxs-pane .mxs-x").forEach((x) => x.addEventListener("click", () => {
     const pane = x.closest(".mxs-pane");
     pane.open = false;
@@ -1016,6 +1040,44 @@ function mxsScorecard(box, cfg) {
   mxsApplyFocus(box);
 }
 
+/** Compact metric cards (2.9.65): code + issue badge, score in the status colour, name, "x of y",
+    a thin bar to the target colour. Same data and clicks as the gauge tiles (class mxt-tile). */
+function mxsCards(defs, S, live, manual) {
+  const cls = { good: "g", warn: "a", issue: "r", none: "n" };
+  return `<div class="mxc-grid">${defs.map((d) => {
+    const s = S[d.code];
+    const stt = !s.total ? "none" : mxMetricStatus(s.pass, s.total, d);
+    const pct = s.total ? Math.floor((s.pass / s.total) * 1000) / 10 : null;
+    const w = live ? (s.watch || []) : [], reds = w.filter((x) => x.sev === "r").length;
+    const issues = s.missed.length + (s.fix || []).length + w.length;
+    const tgt = d.green >= 1 ? "100%" : "≥" + Math.round(d.green * 100) + "%";
+    const tip = `${d.code} · ${d.name}${d.tip ? " — " + d.tip : ""}\n${s.total ? `${s.pass} of ${s.total} passed (${pct}%)` : "Nothing scored yet"} · target ${tgt}` +
+      `${s.missed.length ? `\n${s.missed.length} missed` : ""}${(s.relief || []).length ? `\n${s.relief.length} relieved` : ""}${(s.fix || []).length ? `\n${s.fix.length} to fix` : ""}${w.length ? `\n${w.length} on watch` : ""}\nClick for the list.`;
+    return `<button type="button" class="mxt-tile mxc ${cls[stt]}" data-code="${esc(d.code)}" data-tab="" title="${esc(tip)}">
+      <span class="mxc-top"><span class="cd">${esc(d.code)}</span>${manual && manual.indexOf(d) !== -1 ? `<span class="mxc-tag">tag</span>` : ""}${issues ? `<i class="${reds || s.missed.length ? "r" : "a"}">${issues}</i>` : ""}</span>
+      <span class="mxc-pct">${pct === null ? "–" : pct + "%"}</span>
+      <span class="nm">${esc(d.name)}</span>
+      <span class="mxc-foot"><span class="mxc-bar"><b style="width:${pct === null ? 0 : Math.max(2, pct)}%"></b></span><span class="of">${s.total ? `${s.pass}/${s.total}` : "none yet"}</span></span>
+    </button>`;
+  }).join("")}</div>`;
+}
+/** Every request each metric counted, one sheet, with its result (2.9.65) — the "All counted" lists in one file. */
+function mxsExportCounted(cfg, S, st) {
+  if (typeof XLSX === "undefined" || typeof pmrDownloadXlsxB64 !== "function") { alert("The Excel library isn't loaded yet. Try again in a moment."); return; }
+  const head = ["Metric", "Metric name", "Request", "Date", "Result", "Detail"];
+  const aoa = [head], word = { pass: "Passed", relief: "Relieved", miss: "Missed" };
+  for (const d of cfg.metrics.concat(cfg.manual || [])) {
+    const list = (S[d.code] && S[d.code].counted) || [];
+    for (const x of list.slice().sort((a, b) => String(a.iso).localeCompare(String(b.iso)))) aoa.push([d.code, d.name, x.id, x.date || "", word[x.res] || x.res, x.text || ""]);
+  }
+  if (aoa.length === 1) aoa.push(["", "", "", "", "Nothing counted in this period", ""]);
+  const ws = XLSX.utils.aoa_to_sheet([[`${cfg.title} — every request counted · ${mxsPeriodText(st)}`], []].concat(aoa));
+  ws["!cols"] = [{ wch: 8 }, { wch: 30 }, { wch: 22 }, { wch: 12 }, { wch: 10 }, { wch: 80 }];
+  ws["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 2, c: 0 }, e: { r: aoa.length + 1, c: head.length - 1 } }) };
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Counted");
+  pmrDownloadXlsxB64(XLSX.write(wb, { type: "base64", bookType: "xlsx" }), `${String(cfg.service || "Metrics").replace(/\W+/g, "_")}_Counted_${fileStamp()}.xlsx`);
+}
 /** Hits report (2.9.64): every metric hit in the picked period, missed or relieved, one row each,
     plus requests tagged [MISS: …] that aren't finished yet. So e.g. every lost shipment can be pulled,
     relieved at the PMR or not. Relieved hits count as a pass on the scorecard. */
@@ -2455,6 +2517,54 @@ const MXS_CSS = `
 .mxu-wait{display:flex;align-items:center;gap:12px;padding:18px 4px;color:var(--ax-muted)}
 .mxu-wait .copx-spin{width:22px;height:22px;margin:0}
 @media (max-width:760px){.mxs-row>summary,.mxs-row.flat,.mxs-th{grid-template-columns:14px 1fr auto;}.mxs-row .mxs-miss,.mxs-row .mxs-watch,.mxs-chev,.mxs-th span:nth-child(n+4){display:none}}
+/* ---- 2.9.65 scorecard restyle: page header, Reports menu, compact metric cards ---- */
+.mxs-top{gap:8px 12px;padding:0 2px}
+.mxs-top .mxs-sub{font-size:12px;color:var(--ax-muted)}
+.mxs-top .acts{margin-left:auto;display:flex;align-items:center;gap:4px}
+.mxs-menu{position:relative}
+.mxs-menu>summary{list-style:none} .mxs-menu>summary::-webkit-details-marker{display:none}
+.mxs-mbtn{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid var(--ax-line);border-radius:8px;background:var(--ax-card);color:var(--ax-ink2);font-size:12.5px;font-weight:600;cursor:pointer}
+.mxs-mbtn:hover,.mxs-menu[open]>.mxs-mbtn{border-color:var(--ax-blue);color:var(--ax-blue)}
+.mxs-caret{font-size:10px;opacity:.7}
+.mxs-mpop{position:absolute;right:0;top:calc(100% + 4px);z-index:60;width:290px;padding:5px;background:var(--ax-card);border:1px solid var(--ax-line);border-radius:10px;box-shadow:0 10px 28px rgba(20,30,60,.18)}
+.mxs-mpop button{display:block;width:100%;text-align:left;border:0;background:transparent;border-radius:7px;padding:7px 10px;font:inherit;color:var(--ax-ink);cursor:pointer}
+.mxs-mpop button:hover,.mxs-mpop button:focus-visible{background:var(--ax-blue-soft);outline:0}
+.mxs-mpop b{display:block;font-size:12.5px;font-weight:650}
+.mxs-mpop span{display:block;font-size:11.5px;color:var(--ax-muted)}
+.mxs-top .mxs-how{padding:5px 9px}
+.mxs-main{padding:12px 16px 14px}
+.mxs-bar1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.mxs-bar1 .mx-pick{flex:1 1 auto;margin:0;gap:6px 8px}
+.mxs-bar1 .mx-pk{padding:4px 10px;font-size:12px}
+.mxs-dates{font-size:11.5px;color:var(--ax-muted);white-space:nowrap}
+.mxs-main .copx-kpis{margin:10px 0 12px}
+.mxc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px;margin:0 0 12px}
+.mxt-tile.mxc{width:auto;display:flex;flex-direction:column;align-items:stretch;gap:2px;padding:8px 10px 9px;border-radius:10px;text-align:left;background:var(--ax-card)}
+.mxc .mxc-top{display:flex;align-items:center;gap:5px;min-height:15px}
+.mxt-tile.mxc .cd{position:static;font-size:10.5px;font-weight:650;color:var(--ax-muted)}
+.mxc .mxc-tag{font-size:9.5px;font-weight:600;color:var(--ax-muted);border:1px solid var(--ax-line);border-radius:5px;padding:0 4px;line-height:13px}
+.mxt-tile.mxc i{position:static;margin-left:auto}
+.mxc .mxc-pct{font-size:20px;font-weight:700;line-height:1.15;letter-spacing:-.01em;color:var(--ax-ink)}
+.mxc.g .mxc-pct{color:var(--ax-green)} .mxc.a .mxc-pct{color:var(--ax-amber)} .mxc.r .mxc-pct{color:var(--ax-red)} .mxc.n .mxc-pct{color:var(--ax-neutral)}
+.mxt-tile.mxc .nm{min-height:2.5em;font-size:12px;font-weight:550;line-height:1.25}
+.mxc .mxc-foot{display:flex;align-items:center;gap:7px;margin-top:3px}
+.mxc .mxc-bar{flex:1;height:4px;border-radius:3px;background:var(--ax-line2);overflow:hidden}
+.mxc .mxc-bar b{display:block;height:100%;border-radius:3px;background:var(--ax-neutral)}
+.mxc.g .mxc-bar b{background:var(--ax-green)} .mxc.a .mxc-bar b{background:var(--ax-amber)} .mxc.r .mxc-bar b{background:var(--ax-red)}
+.mxt-tile.mxc .of{font-size:10.5px;color:var(--ax-muted);white-space:nowrap}
+.mxt-tile.mxc.a{background:color-mix(in srgb,var(--ax-amber) 5%,var(--ax-card));border-color:color-mix(in srgb,var(--ax-amber) 30%,var(--ax-line))}
+.mxt-tile.mxc.r{background:color-mix(in srgb,var(--ax-red) 5%,var(--ax-card));border-color:color-mix(in srgb,var(--ax-red) 30%,var(--ax-line))}
+.mxt-tile.mxc:hover:not(:disabled){border-color:var(--ax-blue);box-shadow:var(--ax-shadow)}
+.mxt-tile.mxc.on{border-color:var(--ax-blue);box-shadow:0 0 0 2px var(--ax-blue-soft)}
+.mxs-main .mxs-panes .mxs-pane:not([open]){display:none}
+.mxs-main .mxs-panes .mxs-pane{border-radius:10px;margin:0 0 10px;box-shadow:0 0 0 2px var(--ax-blue-soft)}
+.mxs-main .mxs-pane .mxs-body{padding:4px 14px 12px;background:var(--ax-card)}
+.mxs-main .mxs-ph{padding:10px 0 4px;border-bottom:1px solid var(--ax-line2);margin-bottom:4px}
+.mxs-main .mxs-ph .mxs-nm{font-size:14px;font-weight:600}
+.mxs-main .mxs-foot{margin-top:2px;gap:6px}
+.mxs-fl{margin-right:4px}
+.mxs-foot .mxs-q{display:inline-block;margin-right:4px;padding:0 6px;border:1px solid var(--ax-line);border-bottom-style:solid;border-radius:6px;font-size:10.5px;font-weight:600;line-height:17px}
+.mxs-codes .copx-help{padding:5px 9px;font-size:12px}
 `;
 
 /* ---------------- main render ---------------- */

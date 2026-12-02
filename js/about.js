@@ -13,6 +13,16 @@
 
 const ATLAS_CHANGELOG = [
   {
+    version: "2.9.65",
+    title: "Metrics: cleaner SRF scorecard",
+    notes: [
+      "Metrics › WMTR › SRF (and the PR, PLS and IR / DTR scorecards, which share it) has the Shipping Operations look: a page header with the counts, a Reports menu, Relief & miss codes and help, then one card with the period picker, the summary chips and the metrics.",
+      "Small metric cards replace the big gauges: the score in its status colour, the name, passed of counted and a thin bar. Hover a card for its definition and counts; click it for its list.",
+      "Reports menu: Hits report (every miss and relief, to Excel), Every request counted (each metric's full list with its result, to Excel) and PMR view.",
+      "The \"Relief & miss codes\" popup is in the SRF header (replacing \"How to tag a miss\" at the bottom), and the closed metric panels no longer leave empty lines under the cards.",
+    ],
+  },
+  {
     version: "2.9.64",
     title: "Metric hits report; miss codes explained",
     notes: [

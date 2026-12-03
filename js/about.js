@@ -13,6 +13,14 @@
 
 const ATLAS_CHANGELOG = [
   {
+    version: "2.9.68",
+    title: "COP: your columns in Enter daily updates",
+    notes: [
+      "The Enter daily updates sheet now shows the same columns you picked for Shipment details (e.g. Request Title), so you can see which request you're updating.",
+      "The Columns button is on the daily-updates sheet too; a change there applies to both views.",
+    ],
+  },
+  {
     version: "2.9.67",
     title: "Metrics: TTI POC on every metric list",
     notes: [

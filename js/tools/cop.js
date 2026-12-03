@@ -2266,11 +2266,11 @@ function renderCopWorkspace(container) {
   const tcard = el(`<section class="copx-card">
     <div class="copx-hd"><h2 title="${esc(tnote)}">${sheet ? "Daily status updates" : dc ? "Doc check" : isActive ? "Shipment details" : view === "cancelled" ? "Cancelled requests" : "Post-shipment audit"}</h2>
       ${rows.length === base.length ? "" : `<span class="n">${rows.length} of ${base.length}</span>`}
-      <div class="acts">${!isActive ? `<button class="copx-btn ${dc ? "blue" : "addb"}" id="copDocCheck" type="button" aria-pressed="${!!dc}">${dc ? "Back to audit" : "Doc Check"}</button>` : ""}${sheet || dc ? "" : copColsBtn("copCols", CopUi.colsOpen)}
+      <div class="acts">${!isActive ? `<button class="copx-btn ${dc ? "blue" : "addb"}" id="copDocCheck" type="button" aria-pressed="${!!dc}">${dc ? "Back to audit" : "Doc Check"}</button>` : ""}${dc ? "" : copColsBtn("copCols", CopUi.colsOpen)}
       ${edit ? `<button class="copx-btn ${sheet ? "blue" : "addb"}" id="copUpdMode" type="button">${sheet ? "Back to shipment details" : "Enter daily updates"}</button>` : ""}</div></div>
   </section>`);
   root.appendChild(tcard);
-  if (!sheet && !dc && CopUi.colsOpen) tcard.appendChild(copColumnPicker(isActive));
+  if (!dc && CopUi.colsOpen) tcard.appendChild(copColumnPicker(isActive));
   tcard.appendChild(sheet ? copUpdatesSheet(rows) : dc ? copDocCheck(base) : copTable(rows, isActive, base));
 
   copWire(root, built, rows, isActive);
@@ -3334,6 +3334,7 @@ function copUpdatesSheet(rows) {
   const iso = CopUi.updDate || xtIso(copToday());
   const done = rows.filter((r) => copUpdatedOn(r, iso)).length;
   const sorted = rows.slice().sort((a, b) => a.num - b.num);   // WMTR order: a saved row stays put (user, 2026-11-30)
+  const cols = copVisibleCols(true);   // same columns as Shipment details (picked under Columns)
   const wrap = el(`<div class="copx-sheet">
     <div class="copx-sheet-hd">
       <label>Update date <input type="date" class="copx-in" id="copUpdDate" value="${esc(iso)}"></label>
@@ -3341,18 +3342,15 @@ function copUpdatesSheet(rows) {
       <span class="copx-msg">${CopUi.msg ? `<b>${esc(CopUi.msg)}</b>` : !COP_MOCKUP.editUpdates && copLocalUpdates() ? "<b>Preview</b> — saved updates stay in this browser (pending) and aren't sent to ATLAS." : "Use the TTI POC filter above to show just your shipments."}</span>
       <button class="copx-btn addb" type="button" data-usave style="margin-left:auto">Save all updates</button>
     </div>
-    <div class="copx-tbl"><table><thead><tr><th>WMTR</th><th>Status</th><th>Last update</th><th style="min-width:320px">Update for ${esc(copFmt(xtParseDate(iso)))}</th><th></th></tr></thead><tbody></tbody></table></div>
+    <div class="copx-tbl"><table><thead><tr>${cols.map((c) => `<th${c.title ? ` title="${esc(c.title)}"` : ""}>${esc(c.label)}</th>`).join("")}<th style="min-width:320px">Update for ${esc(copFmt(xtParseDate(iso)))}</th><th></th></tr></thead><tbody></tbody></table></div>
     <div class="copx-sheet-ft"><button class="copx-btn addb" type="button" data-usave>Save all updates</button></div>
   </div>`);
   const tb = wrap.querySelector("tbody");
   sorted.forEach((r, i) => {
     const ups = copUpdatesFor(r);
-    const last = ups[0];
     const today = ups.find((x) => xtIso(x.date) === iso);
     tb.appendChild(el(`<tr class="${today ? "done" : ""}" data-w="${esc(r.wmtr)}">
-      <td class="w">${copWmtrLink(r, r.last5)}<small>${esc(r.poc || "")}</small></td>
-      <td class="st">${esc(r.status)}<small>${esc(r.dest || "")}</small></td>
-      <td class="up">${last ? `<span class="d">${esc(copFmt(last.date))}${last.pending ? ' · <b class="copx-amber">pending</b>' : ""}</span><span class="x">${esc(last.note)}</span>` : `<span class="d">No updates yet</span>`}</td>
+      ${cols.map((c) => c.td(r)).join("")}
       <td>${today ? `<div class="copx-donebox">✓ ${esc(today.note)}${today.pending ? ' <b class="copx-amber">(pending)</b>' : ""}</div>` : ""}
         <textarea class="copx-in" data-unote data-i="${i}" rows="2" maxlength="1000" placeholder="${today ? "Add another update" : "Today's update"}">${esc((CopUi.sheetText || {})[r.wmtr] || "")}</textarea></td>
       <td class="nw"><button class="copx-btn sm blue" type="button" data-usame>Same as last</button>
@@ -3360,7 +3358,7 @@ function copUpdatesSheet(rows) {
         <button class="lnk" type="button" data-uhist>History (${ups.length})</button></td>
     </tr>`));
   });
-  if (!rows.length) tb.appendChild(el(`<tr><td colspan="5" class="copx-msg">No shipments in view.</td></tr>`));
+  if (!rows.length) tb.appendChild(el(`<tr><td colspan="${cols.length + 2}" class="copx-msg">No shipments in view.</td></tr>`));
   return wrap;
 }
 

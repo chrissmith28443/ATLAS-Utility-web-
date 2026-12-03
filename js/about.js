@@ -13,6 +13,13 @@
 
 const ATLAS_CHANGELOG = [
   {
+    version: "2.9.72",
+    title: "Deltek export: one header row per PO",
+    notes: [
+      "The Deltek export's PO Header tab now has one header row for each PO, in the same order as the PO tabs (row 2 goes with the first PO tab, row 3 with the second, and so on).",
+    ],
+  },
+  {
     version: "2.9.71",
     title: "Deltek export: one tab per PO",
     notes: [

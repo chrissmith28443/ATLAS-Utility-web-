@@ -27,7 +27,8 @@
 
    One PR can become several POs (one per vendor): ATLAS puts the PO's number
    in each line's "PR Group #" once the line is assigned to a PO.
-   Workbook tabs: "PO Header" (header table, rows 1–2), then one tab per PR
+   Workbook tabs: "PO Header" (header labels row 1, then one row per PO in tab
+   order — row 2 = the first PO tab), then one tab per PR
    Group # ("PO Group 1", …; Lines headers in row 1, lines from row 2, PO Line
    restarting at 1). Lines with no PR Group # go on a "No PO Group" tab; a
    request with no PR Group # column gets a single "PO Lines" tab.
@@ -265,7 +266,8 @@ async function deltekWriteWorkbook(model, opts) {
   const dimM = sheetXml.match(/<dimension ref="A1:([A-Z]+)\d+"\/>/);
   const lastCol = dimM ? dimM[1] : "DN";
 
-  const hdrRow = _deltekRow(DELTEK_HDR_ROW + 1, hdrLetters, [
+  // One PO header row per PO, in the same order as the PO tabs (row 2 = first PO tab).
+  const hdrRowAt = (r) => _deltekRow(r, hdrLetters, [
     ["Type", DELTEK_PO_TYPE, "s"],
     ["Buyer", opts.buyer, "s"],
     ["Order Date", opts.date, "d"],
@@ -296,7 +298,7 @@ async function deltekWriteWorkbook(model, opts) {
       ["Notes", l.notes, "s"],
     ], "Lines table")).join("");
 
-  // Tab 1 "PO Header": header labels (row 1) + values (row 2). Then one tab per
+  // Tab 1 "PO Header": header labels (row 1) + one values row per PO. Then one tab per
   // PO (PR Group #): the template's Lines labels moved up to row 1, lines from row 2.
   const lnHdrRow = _deltekRowXml(sheetXml, DELTEK_LINES_HDR_ROW)
     .replace(`<row r="${DELTEK_LINES_HDR_ROW}"`, '<row r="1"')
@@ -306,7 +308,10 @@ async function deltekWriteWorkbook(model, opts) {
     .replace(/<sheetData>[\s\S]*<\/sheetData>/, () => `<sheetData>${rows}</sheetData>`)
     .replace(/<dimension ref="A1:[A-Z]+\d+"\/>/, `<dimension ref="${ref}"/>`)
     .replace(/ tabSelected="1"/, selected ? ' tabSelected="1"' : "");
-  const tabs = [{ name: "PO Header", xml: sheetWith(_deltekRowXml(sheetXml, DELTEK_HDR_ROW) + hdrRow, `A1:${lastCol}2`, true) }];
+  const poCount = Math.max(1, model.groups.length);
+  let hdrRows = "";
+  for (let k = 0; k < poCount; k++) hdrRows += hdrRowAt(DELTEK_HDR_ROW + 1 + k);
+  const tabs = [{ name: "PO Header", xml: sheetWith(_deltekRowXml(sheetXml, DELTEK_HDR_ROW) + hdrRows, `A1:${lastCol}${1 + poCount}`, true) }];
   const used = new Set(["po header"]);
   for (const g of model.groups) {
     // Excel tab names: ≤31 characters, none of []:*?/\ , unique (any case).
@@ -412,8 +417,8 @@ function renderDeltekWorkspace(container) {
       <header><h2>Deltek PO Lines</h2><span class="count">${esc(m.wmtr || "Property UDQ")}</span></header>
       <div class="body">
         <div class="note">
-          Builds the CostPoint <b>Manage Purchase Orders</b> copy/paste workbook: the PO header on the first tab,
-          then one tab of lines per PO (the inventory's <b>PR Group #</b>).
+          Builds the CostPoint <b>Manage Purchase Orders</b> copy/paste workbook: the PO headers on the first tab
+          (one row per PO, in tab order), then one tab of lines per PO (the inventory's <b>PR Group #</b>).
         </div>
         <div class="formgrid" style="margin-top:12px">
           <div class="field">

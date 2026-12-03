@@ -358,8 +358,9 @@ Arrived Warehouse or the warehouse actual date is filled.
   number into each line's "PR Group #" (JSON `group`) once assigned. Tabs now: "PO Header" (rows 1–2, one shared
   header row) then "PO Group <#>" per group (Lines headers row 1, lines row 2+, PO Line restarts at 1). Blank
   PR Group # -> "No PO Group" tab + panel notice; no PR Group # column -> one "PO Lines" tab. Supersedes the
-  single-sheet layout above. Tested on PR 10210 (groups 1/2/3 + 11 blank). OPEN: user hasn't said whether the
-  header tab should carry one row per PO instead of one shared row.
+  single-sheet layout above. Tested on PR 10210 (groups 1/2/3 + 11 blank).
+  v2.9.72 (2026-12-03, user): PO Header tab = ONE ROW PER PO, same order as the PO tabs (row 2 = first PO tab;
+  the "No PO Group" tab gets a row too). Values are identical per row (no vendor / PO ID filled).
 - v2.7.7 (2026-11-05, user): SLI .xlsx gets tab 2 "Inventory List" = request inventory on the ATLAS SRF
   Inventory List template (invgenAddSrfSheet in invgen.js, called at the end of sliWriteWorkbook, so the
   packet SLI has it too). Same rows as Inventory List Export + SRF, package rows excluded; no tab without a

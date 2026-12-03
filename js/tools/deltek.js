@@ -28,7 +28,7 @@
    One PR can become several POs (one per vendor): ATLAS puts the PO's number
    in each line's "PR Group #" once the line is assigned to a PO.
    Workbook tabs: "PO Header" (header labels row 1, then one row per PO in tab
-   order — row 2 = the first PO tab), then one tab per PR
+   order — row 2 = the first PO tab; none for "No PO Group"), then one tab per PR
    Group # ("PO Group 1", …; Lines headers in row 1, lines from row 2, PO Line
    restarting at 1). Lines with no PR Group # go on a "No PO Group" tab; a
    request with no PR Group # column gets a single "PO Lines" tab.
@@ -308,7 +308,8 @@ async function deltekWriteWorkbook(model, opts) {
     .replace(/<sheetData>[\s\S]*<\/sheetData>/, () => `<sheetData>${rows}</sheetData>`)
     .replace(/<dimension ref="A1:[A-Z]+\d+"\/>/, `<dimension ref="${ref}"/>`)
     .replace(/ tabSelected="1"/, selected ? ' tabSelected="1"' : "");
-  const poCount = Math.max(1, model.groups.length);
+  // No header row for the "No PO Group" tab (always last): those lines aren't on a PO yet.
+  const poCount = Math.max(1, model.groups.filter((g) => !(model.cols.group && g.key === "")).length);
   let hdrRows = "";
   for (let k = 0; k < poCount; k++) hdrRows += hdrRowAt(DELTEK_HDR_ROW + 1 + k);
   const tabs = [{ name: "PO Header", xml: sheetWith(_deltekRowXml(sheetXml, DELTEK_HDR_ROW) + hdrRows, `A1:${lastCol}${1 + poCount}`, true) }];

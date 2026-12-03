@@ -4,7 +4,7 @@
    ========================================================================= */
 
 const APP_NAME = "ATLAS Utility";
-const APP_VERSION = "Web 2.9.72";
+const APP_VERSION = "Web 2.9.73";
 
 /* Signers (Printed Name dropdown) */
 const SIGNERS = [
@@ -46,6 +46,7 @@ const DELTEK_LINE_STATUSES = ["Pending", "Open"];
 const DELTEK_UM_MAP = {
   EA: "EA", EACH: "EA", BOX: "BOX", CASE: "CS", DOZEN: "DZ",
   PACKAGE: "PKG",   // no longer in ATLAS's list, but older requests carry it
+  PACK: "PKG",      // ATLAS's current name for Package
 };
 /* ATLAS units CostPoint has no code for: sent as EA (the description names the
    size) and listed in the panel. */

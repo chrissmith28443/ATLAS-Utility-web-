@@ -6,7 +6,7 @@
    ========================================================================= */
 // Renamed for the security fix: activate deletes every older cache, which also
 // removes any ATLAS API responses an earlier version had stored.
-const CACHE = "atlas-cache-v2.9.72-deltek-header-rows";
+const CACHE = "atlas-cache-v2.9.73-deltek-pack-um";
 const SCOPE_PATH = new URL(self.registration.scope).pathname;   // e.g. "/_acf/"
 const RUNTIME_HOSTS = ["cdn.sheetjs.com", "cdnjs.cloudflare.com", "cdn.jsdelivr.net", "fonts.googleapis.com", "fonts.gstatic.com"];
 const APP_SHELL = [
@@ -16,10 +16,10 @@ const APP_SHELL = [
   "js/vendor/xlsx.full.min.js", "js/vendor/jszip.min.js", "js/vendor/pdf-lib.min.js", "js/vendor/pptxgen.min.js",
   "js/app.js?v=136",
   "js/assets.js?v=64",
-  "js/about.js?v=260",
+  "js/about.js?v=261",
   "js/a11y.js?v=61",
   "js/backup.js?v=71",
-  "js/constants.js?v=251",
+  "js/constants.js?v=252",
   "js/dangerous_goods.js?v=69",
   "js/metrics_dashboard.js?v=112",
   "js/pwa.js?v=63",
@@ -31,7 +31,7 @@ const APP_SHELL = [
   "js/tools/ci.js?v=72",
   "js/tools/coreims.js?v=62",
   "js/tools/coreims_template.js?v=61",
-  "js/tools/deltek.js?v=7",
+  "js/tools/deltek.js?v=8",
   "js/tools/deltek_template.js?v=2",
   "js/tools/dd1149.js?v=61",
   "js/tools/dd1149_template.js?v=61",

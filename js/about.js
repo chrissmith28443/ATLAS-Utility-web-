@@ -13,6 +13,14 @@
 
 const ATLAS_CHANGELOG = [
   {
+    version: "2.9.73",
+    title: "Deltek export: Pack sent as PKG; no header row for unassigned lines",
+    notes: [
+      "A Unit of Measure of \"Pack\" is now sent to Deltek as PKG (CostPoint's code for a package) instead of being flagged as too long.",
+      "The PO Header tab no longer has a row for the \"No PO Group\" tab, since those lines aren't on a PO yet.",
+    ],
+  },
+  {
     version: "2.9.72",
     title: "Deltek export: one header row per PO",
     notes: [

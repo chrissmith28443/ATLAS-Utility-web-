@@ -361,6 +361,9 @@ Arrived Warehouse or the warehouse actual date is filled.
   single-sheet layout above. Tested on PR 10210 (groups 1/2/3 + 11 blank).
   v2.9.72 (2026-12-03, user): PO Header tab = ONE ROW PER PO, same order as the PO tabs (row 2 = first PO tab;
   the "No PO Group" tab gets a row too). Values are identical per row (no vendor / PO ID filled).
+  v2.9.73 (2026-12-03, user): NO header row for "No PO Group" (min 1 row if nothing is assigned). PACK -> PKG
+  (ATLAS renamed Package to Pack). ATLAS U/Ms seen in the 30-Nov PR export with NO CostPoint code known yet:
+  Hour, Month, Day, Flat Rate, KT-P — asked Chris for their CostPoint codes (or send as EA).
 - v2.7.7 (2026-11-05, user): SLI .xlsx gets tab 2 "Inventory List" = request inventory on the ATLAS SRF
   Inventory List template (invgenAddSrfSheet in invgen.js, called at the end of sliWriteWorkbook, so the
   packet SLI has it too). Same rows as Inventory List Export + SRF, package rows excluded; no tab without a

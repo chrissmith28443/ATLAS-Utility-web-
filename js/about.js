@@ -13,6 +13,14 @@
 
 const ATLAS_CHANGELOG = [
   {
+    version: "2.9.69",
+    title: "COP: daily updates due through Pending POD",
+    notes: [
+      "Daily updates are now due on every request on the dashboard, including Delivered - Pending POD. They stop once the request reaches Delivered - POD Received and moves to Closed.",
+      "Before, the dashboard stopped asking once a delivery date was entered, so a Pending POD request never showed as due or missed.",
+    ],
+  },
+  {
     version: "2.9.68",
     title: "COP: your columns in Enter daily updates",
     notes: [

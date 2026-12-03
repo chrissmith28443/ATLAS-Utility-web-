@@ -1318,7 +1318,9 @@ function copActiveEvaluate(rec, ctx) {
   if (/^true$/i.test(f["red flag"] || "")) add("redflag", "general", "Red Flag", "fail", xrow.red_flag || "Red Flag is set on the request.");
 
   // Daily update: every business day from the business day after the request
-  // left Draft (never before ATLAS logged updates) until delivery.
+  // left Draft (never before ATLAS logged updates) for as long as it's on the
+  // dashboard — Delivered - Pending POD included; it stops at POD Received,
+  // when the request moves to Closed (user, 2026-12-03).
   const daily = { missed: [], dueToday: false, last: xrow.last_activity || null, start: null };
   (function () {
     let start = null;
@@ -1331,7 +1333,7 @@ function copActiveEvaluate(rec, ctx) {
     const lastTxt = daily.last ? `Last update ${copFmt(daily.last)}.` : "No updates yet.";
     if (!start) { add("daily", "general", label, "unknown", "No Workflow Logs stamp or daily entry to count from.", ["activity"]); return; }
     daily.start = start;
-    const end = delivered || (si.low === "delivered - pending pod" ? si.stuckSince : null);
+    const end = null;
     const pend = ((ctx.drafts && ctx.drafts[rec.wmtr]) || []).map((x) => xtParseDate(x.date)).filter(Boolean);
     const g = copDailyGaps(rec.daily.map((x) => x.date).concat(pend), start, end);
     daily.missed = g.missed; daily.dueToday = g.dueToday;

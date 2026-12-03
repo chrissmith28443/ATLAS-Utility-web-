@@ -13,6 +13,14 @@
 
 const ATLAS_CHANGELOG = [
   {
+    version: "2.9.71",
+    title: "Deltek export: one tab per PO",
+    notes: [
+      "The Deltek export now has the PO header on its first tab, then one tab of lines for each PO — grouped by the inventory's PR Group #, with PO Line numbers restarting at 1 on each tab.",
+      "Lines with no PR Group # yet go on a \"No PO Group\" tab, and the panel says how many. The preview table shows each line's PO Group.",
+    ],
+  },
+  {
     version: "2.9.70",
     title: "Metrics: daily updates scored through POD Received",
     notes: [

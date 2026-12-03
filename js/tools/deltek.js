@@ -25,6 +25,13 @@
    fields ChargeCode, description, qtyOrdered, qtyRequested,
    unitOfMeasureOrderedText, unitOfMeasureText, valueUsd) read the same way.
 
+   One PR can become several POs (one per vendor): ATLAS puts the PO's number
+   in each line's "PR Group #" once the line is assigned to a PO.
+   Workbook tabs: "PO Header" (header table, rows 1–2), then one tab per PR
+   Group # ("PO Group 1", …; Lines headers in row 1, lines from row 2, PO Line
+   restarting at 1). Lines with no PR Group # go on a "No PO Group" tab; a
+   request with no PR Group # column gets a single "PO Lines" tab.
+
    Output: the embedded template (deltek_template.js — CostPoint's PO header
    headers in row 1, Lines headers in row 4) edited at the XML level with
    JSZip, like the CoreIMS / IPC / PL tools. Target columns are found by
@@ -39,6 +46,7 @@ const DELTEK_SOURCES = {
   umOrd:  ["Unit Of Measure Ordered"],
   umReq:  ["Unit Of Measure Requested"],
   value:  ["Value(USD)", "Value (USD)"],
+  group:  ["PR Group #", "PR Group#"],
 };
 /* Sources that must exist for the export (the "Ordered" pair may be absent). */
 const DELTEK_REQUIRED = ["desc", "qtyReq", "umReq", "value"];
@@ -107,14 +115,31 @@ function deltekBuildModel(grid) {
 
       const cost = _deltekNum(cell(r, "value"));
       const ext = qty !== null && cost !== null ? roundHalfUp(qty * cost, 2) : null;
-      // The PR Inventory List has no line-number column: lines number 1, 2, 3… in order.
-      lines.push({ row: r, lineNo: lines.length + 1, item: DELTEK_DEFAULT_ITEM, umRaw, um, qty, cost, ext, notes });
+      const group = String(cell(r, "group")).trim();
+      lines.push({ row: r, i: lines.length, group, item: DELTEK_DEFAULT_ITEM, umRaw, um, qty, cost, ext, notes });
     }
   }
   const total = roundHalfUp(lines.reduce((a, l) => a + (l.ext || 0), 0), 2);
 
+  // One PO per PR Group # (numeric order; blank last). The PR Inventory List has
+  // no line-number column: each PO's lines number 1, 2, 3… in request order.
+  const byGroup = new Map();
+  for (const l of lines) {
+    if (!byGroup.has(l.group)) byGroup.set(l.group, []);
+    byGroup.get(l.group).push(l);
+  }
+  const keys = Array.from(byGroup.keys()).sort((a, b) =>
+    (a === "") - (b === "") || a.localeCompare(b, "en", { numeric: true }));
+  const groups = keys.map((key) => {
+    const gl = byGroup.get(key);
+    gl.forEach((l, n) => { l.lineNo = n + 1; });
+    const name = !cols.group ? "PO Lines" : key ? `PO Group ${key}` : "No PO Group";
+    return { key, name, lines: gl, total: roundHalfUp(gl.reduce((a, l) => a + (l.ext || 0), 0), 2) };
+  });
+  const unassigned = cols.group ? (byGroup.get("") || []).length : 0;
+
   return {
-    wmtr, wmtr_last5: wmtrLast5(wmtr), chargeCode, ttiPoc, cols, missing, lines, total,
+    wmtr, wmtr_last5: wmtrLast5(wmtr), chargeCode, ttiPoc, cols, missing, lines, total, groups, unassigned,
     fell, blankQty, unmapped: Array.from(unmapped).sort(), tooLong: Array.from(tooLong).sort(), asEa,
   };
 }
@@ -124,6 +149,8 @@ function deltekNotices(model) {
   const out = [];
   const n = (k) => `${k} line${k === 1 ? "" : "s"}`;
   if (!model.chargeCode) out.push("No Charge Code on this request — the PO header's Project is left blank.");
+  if (!model.missing.length && !model.cols.group) out.push("No PR Group # column on this request — every line goes on one PO Lines tab.");
+  if (model.unassigned) out.push(`No PR Group # on ${n(model.unassigned)} — not assigned to a PO yet; ${model.unassigned === 1 ? "it goes" : "they go"} on the "No PO Group" tab.`);
   if (model.fell.qty) out.push(`Qty Ordered blank on ${n(model.fell.qty)} — used Qty Requested.`);
   if (model.fell.um) out.push(`U/M Ordered blank on ${n(model.fell.um)} — used U/M Requested.`);
   if (model.blankQty) out.push(`No quantity at all on ${n(model.blankQty)} — CostPoint will reject ${model.blankQty === 1 ? "it" : "them"}; fill the quantity in ATLAS first.`);
@@ -251,11 +278,10 @@ async function deltekWriteWorkbook(model, opts) {
     ["Print Buyer Signature", DELTEK_PRINT_BUYER_SIGNATURE, "s"],
   ], "PO header");
 
-  let lineRows = "";
-  model.lines.forEach((l, i) => {
-    lineRows += _deltekRow(DELTEK_LINES_HDR_ROW + 1 + i, lnLetters, [
+  const lineRowsFor = (lines) => lines.map((l, n) =>
+    _deltekRow(2 + n, lnLetters, [
       ["PO Line", l.lineNo, "n"],
-      ["Status", opts.lineStatus(i), "s"],
+      ["Status", opts.lineStatus(l.i), "s"],
       ["Item", l.item, "s"],
       ["Description", DELTEK_LINE_DESCRIPTION, "s"],
       ["U/M", l.um, "s"],
@@ -268,15 +294,55 @@ async function deltekWriteWorkbook(model, opts) {
       ["Ship ID", DELTEK_SHIP_ID, "s"],
       ["Ord Ref Type", DELTEK_ORD_REF_TYPE, "s"],
       ["Notes", l.notes, "s"],
-    ], "Lines table");
-  });
+    ], "Lines table")).join("");
 
-  // Rows in order: PO header labels (1), values (2), Lines labels (4), lines (5+).
-  const sheetData = _deltekRowXml(sheetXml, DELTEK_HDR_ROW) + hdrRow +
-    _deltekRowXml(sheetXml, DELTEK_LINES_HDR_ROW) + lineRows;
-  sheetXml = sheetXml.replace(/<sheetData>[\s\S]*<\/sheetData>/, `<sheetData>${sheetData}</sheetData>`)
-    .replace(/<dimension ref="A1:[A-Z]+\d+"\/>/, `<dimension ref="A1:${lastCol}${DELTEK_LINES_HDR_ROW + model.lines.length}"/>`);
-  zip.file(SHEET_PATH, sheetXml);
+  // Tab 1 "PO Header": header labels (row 1) + values (row 2). Then one tab per
+  // PO (PR Group #): the template's Lines labels moved up to row 1, lines from row 2.
+  const lnHdrRow = _deltekRowXml(sheetXml, DELTEK_LINES_HDR_ROW)
+    .replace(`<row r="${DELTEK_LINES_HDR_ROW}"`, '<row r="1"')
+    .replace(new RegExp(`(<c r="[A-Z]+)${DELTEK_LINES_HDR_ROW}"`, "g"), (m, c) => `${c}1"`);
+  const lnLastCol = (lnHdrRow.match(/<c r="([A-Z]+)1"(?![\s\S]*<c r=)/) || [, lastCol])[1];
+  const sheetWith = (rows, ref, selected) => sheetXml
+    .replace(/<sheetData>[\s\S]*<\/sheetData>/, () => `<sheetData>${rows}</sheetData>`)
+    .replace(/<dimension ref="A1:[A-Z]+\d+"\/>/, `<dimension ref="${ref}"/>`)
+    .replace(/ tabSelected="1"/, selected ? ' tabSelected="1"' : "");
+  const tabs = [{ name: "PO Header", xml: sheetWith(_deltekRowXml(sheetXml, DELTEK_HDR_ROW) + hdrRow, `A1:${lastCol}2`, true) }];
+  const used = new Set(["po header"]);
+  for (const g of model.groups) {
+    // Excel tab names: ≤31 characters, none of []:*?/\ , unique (any case).
+    const base = g.name.replace(/[\[\]:*?\/\\]/g, "-");
+    let name = base.slice(0, 31);
+    for (let k = 2; used.has(name.toLowerCase()); k++) name = `${base.slice(0, 26)} (${k})`;
+    used.add(name.toLowerCase());
+    tabs.push({ name, xml: sheetWith(lnHdrRow + lineRowsFor(g.lines), `A1:${lnLastCol}${1 + g.lines.length}`, false) });
+  }
+
+  // Tab 1 reuses sheet1.xml; the rest are new parts sheet2.xml, sheet3.xml…
+  zip.file(SHEET_PATH, tabs[0].xml);
+  let wb = await zip.file("xl/workbook.xml").async("string");
+  let wbRels = await zip.file("xl/_rels/workbook.xml.rels").async("string");
+  let types = await zip.file("[Content_Types].xml").async("string");
+  wb = wb.replace(/<sheet name="[^"]*"/, `<sheet name="${_deltekXmlEsc(tabs[0].name)}"`);
+  let sheetEls = "", relEls = "", typeEls = "";
+  tabs.slice(1).forEach((t, k) => {
+    const n = k + 2;
+    zip.file(`xl/worksheets/sheet${n}.xml`, t.xml);
+    sheetEls += `<sheet name="${_deltekXmlEsc(t.name)}" sheetId="${n}" r:id="rIdDk${n}"/>`;
+    relEls += `<Relationship Id="rIdDk${n}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${n}.xml"/>`;
+    typeEls += `<Override PartName="/xl/worksheets/sheet${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`;
+  });
+  zip.file("xl/workbook.xml", wb.replace("</sheets>", () => sheetEls + "</sheets>"));
+  zip.file("xl/_rels/workbook.xml.rels", wbRels.replace("</Relationships>", () => relEls + "</Relationships>"));
+  zip.file("[Content_Types].xml", types.replace("</Types>", () => typeEls + "</Types>"));
+  // docProps/app.xml lists the tab names.
+  const app = zip.file("docProps/app.xml");
+  if (app) {
+    const x = (await app.async("string"))
+      .replace(/(<vt:lpstr>Worksheets<\/vt:lpstr><\/vt:variant><vt:variant><vt:i4>)\d+/, `$1${tabs.length}`)
+      .replace(/<TitlesOfParts>[\s\S]*?<\/TitlesOfParts>/, () => `<TitlesOfParts><vt:vector size="${tabs.length}" baseType="lpstr">` +
+        tabs.map((t) => `<vt:lpstr>${_deltekXmlEsc(t.name)}</vt:lpstr>`).join("") + `</vt:vector></TitlesOfParts>`);
+    zip.file("docProps/app.xml", x);
+  }
 
   // No stale calcChain (Excel offers a repair otherwise) — same as DD1149 / PL.
   if (zip.file("xl/calcChain.xml")) {
@@ -346,8 +412,8 @@ function renderDeltekWorkspace(container) {
       <header><h2>Deltek PO Lines</h2><span class="count">${esc(m.wmtr || "Property UDQ")}</span></header>
       <div class="body">
         <div class="note">
-          Builds the CostPoint <b>Manage Purchase Orders</b> copy/paste sheet: the PO header in rows 1–2 and the
-          Lines table from row 4, one line per inventory item.
+          Builds the CostPoint <b>Manage Purchase Orders</b> copy/paste workbook: the PO header on the first tab,
+          then one tab of lines per PO (the inventory's <b>PR Group #</b>).
         </div>
         <div class="formgrid" style="margin-top:12px">
           <div class="field">
@@ -417,6 +483,8 @@ function updateDeltekPreview() {
     const fmtD = (iso) => (iso ? iso.slice(5, 7) + "/" + iso.slice(8, 10) + "/" + iso.slice(0, 4) : "—");
     summary.textContent = (blocked ? blocked + "\n" : "") +
       `${model.lines.length} line${model.lines.length === 1 ? "" : "s"} · extended total ${fmtMoney(model.total)}\n` +
+      (model.cols.group && model.groups.length ? `Tabs: PO Header · ` + model.groups.map((g) =>
+        `${g.name} (${g.lines.length} line${g.lines.length === 1 ? "" : "s"}, ${fmtMoney(g.total)})`).join(" · ") + "\n" : "") +
       `PO header: Buyer ${deltekBuyer(ui.buyer).code || "(blank)"} · Order Date ${fmtD(ui.date)} · PO Status ${ui.poStatus} · ` +
       `Project ${model.chargeCode || "—"} · Organization ${ui.region ? DELTEK_ORGS[ui.region] + " (" + ui.region + ")" : "—"}`;
   }
@@ -427,11 +495,13 @@ function updateDeltekPreview() {
   const tbl = document.getElementById("dkTable");
   if (tbl) {
     const num = (v, d) => (v === null ? "" : v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: Math.max(d, 4) }));
-    tbl.innerHTML = `<thead><tr><th>Line #</th><th>Status</th><th>Notes</th><th>U/M</th><th>Qty</th><th>Unit Cost</th><th>Extended</th></tr></thead><tbody>` +
-      model.lines.map((l, i) => {
+    const showGroup = !!model.cols.group;
+    tbl.innerHTML = `<thead><tr>${showGroup ? "<th>PO Group</th>" : ""}<th>Line #</th><th>Status</th><th>Notes</th><th>U/M</th><th>Qty</th><th>Unit Cost</th><th>Extended</th></tr></thead><tbody>` +
+      model.groups.reduce((a, g) => a.concat(g.lines), []).map((l) => {
+        const i = l.i;
         const short = l.notes.length > 80 ? l.notes.slice(0, 80) + "…" : l.notes;
         const st = ui.perLine[i] || ui.lineStatus;
-        return `<tr><td class="num">${l.lineNo}</td>` +
+        return `<tr>${showGroup ? `<td>${esc(l.group || "—")}</td>` : ""}<td class="num">${l.lineNo}</td>` +
           `<td><select data-line="${i}">${DELTEK_LINE_STATUSES.map((s) => `<option ${s === st ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></td>` +
           `<td title="${esc(l.notes)}">${esc(short)}</td>` +
           `<td class="mono">${esc(l.um)}</td><td class="num">${num(l.qty, 0)}</td>` +

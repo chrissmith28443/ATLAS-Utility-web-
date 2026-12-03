@@ -354,6 +354,12 @@ Arrived Warehouse or the warehouse actual date is filled.
   User confirmed layout (header rows 1–2, lines header row 4, lines from row 5) and NO spaces in BU/BV.
 - v2.7.6 (2026-11-05, user): Deltek PO header Print Buyer Signature (DF) = "False" (text; DELTEK_PRINT_BUYER_SIGNATURE).
   Georges Elkhoury = TRLS II 04 (2026-11-05). Still no IDs: Hap Smith, Jonathan Cowart, Wendy Doiron, Adnan Tahir.
+  v2.9.71 (2026-12-03, user): ONE TAB PER PO. A PR can have several POs (one per vendor); ATLAS writes the PO's
+  number into each line's "PR Group #" (JSON `group`) once assigned. Tabs now: "PO Header" (rows 1–2, one shared
+  header row) then "PO Group <#>" per group (Lines headers row 1, lines row 2+, PO Line restarts at 1). Blank
+  PR Group # -> "No PO Group" tab + panel notice; no PR Group # column -> one "PO Lines" tab. Supersedes the
+  single-sheet layout above. Tested on PR 10210 (groups 1/2/3 + 11 blank). OPEN: user hasn't said whether the
+  header tab should carry one row per PO instead of one shared row.
 - v2.7.7 (2026-11-05, user): SLI .xlsx gets tab 2 "Inventory List" = request inventory on the ATLAS SRF
   Inventory List template (invgenAddSrfSheet in invgen.js, called at the end of sliWriteWorkbook, so the
   packet SLI has it too). Same rows as Inventory List Export + SRF, package rows excluded; no tab without a

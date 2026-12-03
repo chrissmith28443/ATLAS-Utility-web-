@@ -2576,14 +2576,19 @@ function copRenderTracker(root, built) {
   if (!tp.custom && scope !== "active") tp.off = tp.off.filter((id) => id !== "delivered" && id !== "inv");
   const cols = allCols.filter((c) => c.id === "wmtr" || tp.off.indexOf(c.id) === -1);
   const F = CopUi.trkF || (CopUi.trkF = {});
-  let rows = inScope;
   if (CopUi.trkPick && !COP_TRK_PICK[CopUi.trkPick]) CopUi.trkPick = "";
-  if (CopUi.trkPick) rows = rows.filter(COP_TRK_PICK[CopUi.trkPick]);
-  for (const c of cols) {
-    const v = F[c.id];
-    if (!v || !c.fv) continue;
-    rows = c.ft === "text" ? rows.filter((x) => copLow(c.fv(x)).includes(copLow(v))) : rows.filter((x) => copMsPass(c.fv(x), v));
-  }
+  // The tile pick + column filters (also used by the export, which takes both lists whatever the scope).
+  const pass = (list) => {
+    let out = list;
+    if (CopUi.trkPick) out = out.filter(COP_TRK_PICK[CopUi.trkPick]);
+    for (const c of cols) {
+      const v = F[c.id];
+      if (!v || !c.fv) continue;
+      out = c.ft === "text" ? out.filter((x) => copLow(c.fv(x)).includes(copLow(v))) : out.filter((x) => copMsPass(c.fv(x), v));
+    }
+    return out;
+  };
+  const rows = pass(inScope);
 
   /* ---- the metrics the tracker was kept for (small tiles; the hover text explains each) ---- */
   const cnt = (f) => inScope.filter(f).length;
@@ -2635,11 +2640,12 @@ function copRenderTracker(root, built) {
   const seg = (v, t, n) => `<button type="button" data-scope="${v}" class="${scope === v ? "on" : ""}">${esc(t)} <span class="c">${n}</span></button>`;
   const sort = CopUi.trkSort || { id: "", dir: 1 };
   const sc = sort.id && cols.find((c) => c.id === sort.id);
-  const shown = !sc ? rows : rows.slice().sort((a, b) => {
+  const srt = (list) => !sc ? list : list.slice().sort((a, b) => {
     const va = sc.sort(a), vb = sc.sort(b), blank = (v) => v === null || v === undefined || v === "";
     if (blank(va) || blank(vb)) return copCmp(va, vb) || a.r.num - b.r.num;
     return sort.dir * copCmp(va, vb) || a.r.num - b.r.num;
   });
+  const shown = srt(rows);
   const head = cols.map((c) => {
     const on = sort.id === c.id;
     return `<th class="srt${on ? " on" : ""}${c.id === "wmtr" ? " stick" : ""}" data-sort="${c.id}" tabindex="0" title="${esc(c.title || "Click to sort")}" aria-sort="${on ? (sort.dir > 0 ? "ascending" : "descending") : "none"}">${esc(c.label)}${on ? ` <span class="ar">${sort.dir > 0 ? "▲" : "▼"}</span>` : ""}</th>`;
@@ -2726,25 +2732,68 @@ function copRenderTracker(root, built) {
     });
   }));
   copWireOpenLinks(root);
+  // Export: Active shipments on one tab, Closed (delivered since 1 Oct) on the other, whatever the scope.
+  // Columns as picked; with the default pick the Closed tab also gets Delivered and Invoices rec'd.
+  const colsFor = (s) => {
+    const off = tp.custom ? tp.off : COP_TRK_OFF_DEFAULT.filter((id) => s === "active" || (id !== "delivered" && id !== "inv"));
+    return allCols.filter((c) => c.id === "wmtr" || off.indexOf(c.id) === -1);
+  };
   $("#copTrkExport").addEventListener("click", () => {
-    try { copExportTracker(shown, cols); } catch (e) { console.error(e); alert("Export failed: " + (e.message || e)); }
+    copExportTracker([
+      { name: "Active Shipments", rows: srt(pass(xs.filter((x) => x.active))), cols: colsFor("active") },
+      { name: "Closed Shipments", rows: srt(pass(xs.filter((x) => !x.active))), cols: colsFor("delivered") },
+    ]).catch((e) => { console.error(e); alert("Export failed: " + (e.message || e)); });
   });
 }
 
-/** Tracker view -> .xlsx (the rows and columns on screen, plain values). */
-function copExportTracker(rows, cols) {
-  const head = ["Status"], pick = [(x) => x.r.status];
-  for (const c of cols) {
-    head.push(c.xl || c.label.replace("’", "'")); pick.push(c.ex);
-    if (c.exx) { head.push(c.xl2 || c.label.replace("’", "'") + " — status"); pick.push(c.exx); }
+/* Tracker export column widths (Excel characters), from the team's hand-formatted copy (2026-12-03):
+   [value column, status column]. */
+const COP_TRK_XL_W = { status: [22.4], wmtr: [25.5], route: [28.9], poc: [12.6], submitted: [10.5], toDtra: [10.5],
+  compliance: [10.7], packed: [10.5], rfq: [10.5, 18.9], quoteSub: [10.5], quoteAppr: [11], origRdd: [11.4],
+  rdd: [11.3, 19.4], dep: [10.5, 17.5], eei: [16, 22.8], marad: [10.5, 15.3], delivered: [10.5], inv: [21.7, 23.7],
+  update: [19.2, 119.1], team: [56.7] };
+
+/** Tracker view -> .xlsx: one tab per list (Active / Closed), plain values, a dark-blue
+    header row (bold white Calibri 12) and the same column widths on every tab. */
+async function copExportTracker(tabs) {
+  const wb = XLSX.utils.book_new(), widths = [];
+  for (const t of tabs) {
+    const head = ["Status"], pick = [(x) => x.r.status], wch = [COP_TRK_XL_W.status[0]];
+    for (const c of t.cols) {
+      const w = COP_TRK_XL_W[c.id] || [18];
+      head.push(c.xl || c.label.replace("’", "'")); pick.push(c.ex); wch.push(w[0]);
+      if (c.exx) { head.push(c.xl2 || c.label.replace("’", "'") + " — status"); pick.push(c.exx); wch.push(w[1] || 18); }
+    }
+    const aoa = [head];
+    for (const x of t.rows) aoa.push(pick.map((f) => f(x) || ""));
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws["!cols"] = wch.map((w) => ({ wch: w }));
+    XLSX.utils.book_append_sheet(wb, ws, t.name);
+    widths.push(head.length);
   }
-  const aoa = [head];
-  for (const x of rows) aoa.push(pick.map((f) => f(x) || ""));
-  const ws = XLSX.utils.aoa_to_sheet(aoa);
-  ws["!cols"] = head.map((h) => ({ wch: /update$|notes/i.test(h) ? 60 : /WMTR/.test(h) ? 26 : /Route/.test(h) ? 30 : 18 }));
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, "Tracker");
-  pmrDownloadXlsxB64(XLSX.write(wb, { type: "base64", bookType: "xlsx" }), `Shipping_Tracker_${fileStamp()}.xlsx`);
+  // SheetJS doesn't write cell styles: add the header style with JSZip (same surgery as the Christmas Tree export).
+  const zip = await JSZip.loadAsync(XLSX.write(wb, { type: "array", bookType: "xlsx" }));
+  let styles = await zip.file("xl/styles.xml").async("string");
+  const nFont = parseInt(styles.match(/<fonts count="(\d+)"/)[1], 10);
+  const nFill = parseInt(styles.match(/<fills count="(\d+)"/)[1], 10);
+  const nXf = parseInt(styles.match(/<cellXfs count="(\d+)"/)[1], 10);
+  styles = styles
+    .replace(/<fonts count="\d+">/, `<fonts count="${nFont + 1}">`)
+    .replace(/<\/fonts>/, `<font><b/><sz val="12"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font></fonts>`)
+    .replace(/<fills count="\d+">/, `<fills count="${nFill + 1}">`)
+    .replace(/<\/fills>/, `<fill><patternFill patternType="solid"><fgColor rgb="FF1F497D"/><bgColor indexed="64"/></patternFill></fill></fills>`)
+    .replace(/<cellXfs count="\d+">/, `<cellXfs count="${nXf + 1}">`)
+    .replace(/<\/cellXfs>/, `<xf numFmtId="0" fontId="${nFont}" fillId="${nFill}" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs>`);
+  zip.file("xl/styles.xml", styles);
+  for (let i = 0; i < tabs.length; i++) {
+    const path = `xl/worksheets/sheet${i + 1}.xml`;
+    let xml = await zip.file(path).async("string");
+    for (let ci = 1; ci <= widths[i]; ci++) {
+      xml = xml.replace(new RegExp(`(<c r="${xtColLetter(ci)}1")( s="\\d+")?([ />])`), `$1 s="${nXf}"$3`);
+    }
+    zip.file(path, xml);
+  }
+  pmrDownloadXlsxB64(await zip.generateAsync({ type: "base64" }), `Shipping_Tracker_${fileStamp()}.xlsx`);
 }
 /* Small chain-link mark for consolidated shipments (teal, like the hover's consol line). */
 const COP_CONSOL_ICON = `<span class="cl" title="Consol" aria-hidden="true"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></span>`;

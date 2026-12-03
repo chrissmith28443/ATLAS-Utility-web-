@@ -13,6 +13,14 @@
 
 const ATLAS_CHANGELOG = [
   {
+    version: "2.9.74",
+    title: "Shipping Operations Tracker export: Active and Closed tabs",
+    notes: [
+      "The Tracker's Export to Excel now puts active shipments on an \"Active Shipments\" tab and shipments delivered since 1 Oct on a \"Closed Shipments\" tab, whichever list is showing on screen.",
+      "Both tabs have a dark-blue header row with bold white text and the same column widths. The tile, POC and column filters, sort order and column choices still apply.",
+    ],
+  },
+  {
     version: "2.9.73",
     title: "Deltek export: Pack sent as PKG; no header row for unassigned lines",
     notes: [

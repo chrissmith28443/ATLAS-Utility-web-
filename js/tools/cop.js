@@ -90,6 +90,8 @@ const COP_PROBLEM_STATUSES = new Set([
 function copIsClosedStatus(low) {
   return /^(delivered - pod received|completed|ready to invoice|invoiced|cancel+ed( with (charges|costs))?|shipment cancel+ed)$/.test(low);
 }
+/* Statuses after which daily updates are no longer due (POD Received, or a later close-out). */
+const COP_POD_DONE_RE = /^(delivered - pod received|completed|ready to invoice|invoiced)$/;
 
 /* "Stuck" limits — business days in a step before amber / red. OFF by default
    (prefs.stuckOn): the RFQ is the only hard timeline. Management can turn them
@@ -840,16 +842,23 @@ function copEvaluate(rec, ctx) {
   // Daily status updates: every business day from the business day after the
   // request left Draft (its oldest non-Draft Workflow Logs stamp — "Date Submitted" is
   // user-entered and can predate the real submission by months — or its first
-  // daily entry, if earlier) until delivery. Same rule as PMR / Christmas Tree.
+  // daily entry, if earlier) until it reached Delivered - POD Received (the day
+  // before its first POD Received / close-out Workflow Logs stamp, or the Delivery
+  // Date if that's later; the Delivery Date when there's no such stamp). Same rule
+  // as PMR / Christmas Tree.
   (function () {
     const label = "Daily status updates";
+    let podAt = null;
+    for (const e of wfl) if (e.dt && COP_POD_DONE_RE.test(copBaseStatus(e.status)) && (!podAt || e.dt.getTime() < podAt.getTime())) podAt = e.dt;
+    const podEve = podAt ? xtAddDays(xtDayStart(podAt), -1) : null;
+    const stopAt = podEve && !(delivered && delivered.getTime() > podEve.getTime()) ? podEve : delivered;
     let start = null;
     for (const e of wfl) if (e.dt && !/^draft\b/i.test(norm(e.status)) && (!start || e.dt.getTime() < start.getTime())) start = e.dt;
     if (start) start = xtWorkday(start, 1, true);              // first update due the next business day
     // Never before ATLAS began recording daily updates (Feb 2026).
     const logStart = typeof PMR_DAILY_LOG_START_ISO !== "undefined" ? xtParseDate(PMR_DAILY_LOG_START_ISO) : null;
     if (start && logStart && start.getTime() < logStart.getTime()) start = logStart;
-    if (start && delivered && delivered.getTime() < start.getTime()) start = null;
+    if (start && stopAt && stopAt.getTime() < start.getTime()) start = null;
     for (const x of rec.daily) if (!start || x.date.getTime() < start.getTime()) start = x.date;
     if (laneIdx === COP_LANE_IDX.draft || laneIdx === -1) {
       add("daily", "general", "req", label, { met: "na", detail: "Required once the request enters TTI Quality Review." }, ["activity"]);
@@ -863,7 +872,7 @@ function copEvaluate(rec, ctx) {
       add("daily", "general", "req", label, { met: null, detail: "No Daily Status History on this closed request." }, ["activity"]);
       return;
     }
-    let end = delivered || (li.lane === "delivered" ? li.entered : null);
+    let end = stopAt || (li.lane === "delivered" ? li.entered : null);
     if (!end && li.closed) end = xtParseDate(f["date completed"]) || today;
     const g = copDailyGaps(rec.daily.map((x) => x.date), start, end);
     const lastTxt = xrow.last_activity ? ` Last update ${copFmt(xrow.last_activity)}.` : " No updates yet.";

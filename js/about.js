@@ -13,6 +13,14 @@
 
 const ATLAS_CHANGELOG = [
   {
+    version: "2.9.70",
+    title: "Metrics: daily updates scored through POD Received",
+    notes: [
+      "The daily-update metric (PMR / Metrics, the Post-shipment audit and the Christmas Tree) now counts every business day until the request reached Delivered - POD Received, not just until the Delivery Date.",
+      "The delivery day itself is still required. Requests whose Workflow Logs don't show POD Received are scored to the Delivery Date, as before.",
+    ],
+  },
+  {
     version: "2.9.69",
     title: "COP: daily updates due through Pending POD",
     notes: [

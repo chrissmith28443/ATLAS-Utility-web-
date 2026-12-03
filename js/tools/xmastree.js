@@ -720,8 +720,9 @@ function xtBuildRow(rec) {
     const logStart = typeof PMR_DAILY_LOG_START_ISO !== "undefined" ? xtParseDate(PMR_DAILY_LOG_START_ISO) : null;
     if (leftDraft && logStart && leftDraft.getTime() < logStart.getTime()) leftDraft = logStart;
   }
-  const closedStatus = /^(completed|ready to invoice|invoiced|cancel)/i.test(norm(sc.status));
-  const activityGap = ((rec.service === "SRF" || rec.service === "PR") && !delivered && !closedStatus)
+  // Due until POD Received — Delivered - Pending POD still needs updates (2.9.70).
+  const closedStatus = /^(delivered - pod received|completed|ready to invoice|invoiced|cancel)/i.test(norm(sc.status));
+  const activityGap = ((rec.service === "SRF" || rec.service === "PR") && (rec.service === "SRF" || !delivered) && !closedStatus)
     ? xtDailyGap(rec.activityDates, leftDraft) : "";
   const activityLate = activityGap === "missed" ? "Yes" : "";
 

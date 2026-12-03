@@ -6,7 +6,7 @@
    ========================================================================= */
 // Renamed for the security fix: activate deletes every older cache, which also
 // removes any ATLAS API responses an earlier version had stored.
-const CACHE = "atlas-cache-v2.9.69-daily-pending-pod";
+const CACHE = "atlas-cache-v2.9.70-daily-through-pod";
 const SCOPE_PATH = new URL(self.registration.scope).pathname;   // e.g. "/_acf/"
 const RUNTIME_HOSTS = ["cdn.sheetjs.com", "cdnjs.cloudflare.com", "cdn.jsdelivr.net", "fonts.googleapis.com", "fonts.gstatic.com"];
 const APP_SHELL = [
@@ -16,10 +16,10 @@ const APP_SHELL = [
   "js/vendor/xlsx.full.min.js", "js/vendor/jszip.min.js", "js/vendor/pdf-lib.min.js", "js/vendor/pptxgen.min.js",
   "js/app.js?v=136",
   "js/assets.js?v=64",
-  "js/about.js?v=257",
+  "js/about.js?v=258",
   "js/a11y.js?v=61",
   "js/backup.js?v=71",
-  "js/constants.js?v=248",
+  "js/constants.js?v=249",
   "js/dangerous_goods.js?v=69",
   "js/metrics_dashboard.js?v=112",
   "js/pwa.js?v=63",
@@ -53,7 +53,7 @@ const APP_SHELL = [
   "js/tools/awb.js?v=1",
   "js/offline.js?v=4",
   "js/holiday.js?v=2",
-  "js/tools/pmr.js?v=90",
+  "js/tools/pmr.js?v=91",
   "js/tools/pmr_template.js?v=61",
   "js/tools/po.js?v=66",
   "js/tools/propo.js?v=64",
@@ -68,9 +68,9 @@ const APP_SHELL = [
   "js/tools/topdocs.js?v=61",
   "js/tools/topdocs_template.js?v=61",
   "js/tools/validate.js?v=71",
-  "js/tools/xmastree.js?v=52",
+  "js/tools/xmastree.js?v=53",
   "js/tools/record_audit.js?v=5",
-  "js/tools/cop.js?v=76",
+  "js/tools/cop.js?v=77",
   "js/tools/pmdash.js?v=26",
   "js/tools/mgmt.js?v=6",
   "js/tools/invconv.js?v=4",

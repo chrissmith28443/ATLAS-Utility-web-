@@ -137,8 +137,9 @@ function pmrRound2(x) {
    For every WMTR, confirm:
      1. a daily entry exists for each *business day* from the business day after
         the request left Draft (its first non-Draft Workflow Logs stamp), or its
-        first daily entry if earlier, until its Delivery Date — or until yesterday while it's
-        still open (weekends + US federal holidays are not expected), and
+        first daily entry if earlier, until the business day before it reached Delivered -
+        POD Received (2.9.70; its Delivery Date when the Workflow Logs don't show that) —
+        or until yesterday while it's still open, Pending POD included (weekends + US federal holidays are not expected), and
      2. (disabled, see below) the first daily entry lands within
         PMR_DAILY_START_GRACE_BIZDAYS business days of "Date Submitted".
 
@@ -165,6 +166,8 @@ const PMR_DAILY_START_GRACE_BIZDAYS = 3;
 // month). No update can be required before then — a request that left Draft
 // earlier is counted from this date. Shared by the Christmas Tree and the COP.
 const PMR_DAILY_LOG_START_ISO = "2026-03-01";
+// Daily updates stop once a request reaches one of these (Workflow Logs status).
+const PMR_POD_DONE_RE = /^(delivered - pod received|completed|ready to invoice|invoiced)$/;
 const PMR_DAILY_SECTION_TITLE = "Daily Status History";
 
 // On-time / late scoring floor. TTI was relieved of the NLT Completion Date
@@ -317,7 +320,9 @@ function pmrParseDailyBlocks(grid) {
     // isn't Draft (Status col B, Date/Time col C, newest first). "Date Submitted"
     // is user-entered and can predate the real submission by months, so it isn't
     // used. null when the export has no Workflow Logs for this record.
-    let leftDraft = null;
+    // podDone: its oldest POD Received (or later close-out) stamp — daily
+    // updates are due until then (2.9.70).
+    let leftDraft = null, podDone = null;
     for (let r = rr + 1; r < rEnd; r++) {
       if (normWs(gridCell(grid, r, 2)).toLowerCase() !== "workflow logs") continue;
       for (let k = r + 2; k < rEnd; k++) {
@@ -327,6 +332,8 @@ function pmrParseDailyBlocks(grid) {
         if (/^draft\b/i.test(st)) continue;
         const d = pmrToDate(gridCell(grid, k, 3));
         if (d && (!leftDraft || pmrDayDiff(d, leftDraft) > 0)) leftDraft = d;
+        if (d && PMR_POD_DONE_RE.test(normWs(st).toLowerCase().replace(/\s*\((approved|rejected)\)\s*$/, "")) &&
+            (!podDone || pmrDayDiff(d, podDone) > 0)) podDone = d;
       }
       break;
     }
@@ -357,7 +364,7 @@ function pmrParseDailyBlocks(grid) {
       const ia = pmrIso(a), ib = pmrIso(b);
       return ia < ib ? -1 : ia > ib ? 1 : 0;
     });
-    out.push({ wmtr, submitted, status, delivery, leftDraft, dates: uniq });
+    out.push({ wmtr, submitted, status, delivery, leftDraft, podDone, dates: uniq });
   }
   return out;
 }
@@ -405,7 +412,14 @@ function pmrDailyUpdateCheck(grid, startIso, endIso) {
     if (st.startsWith("cancel")) continue; // canceled: not expected to keep logging
     if (pmrSrfRelieved(b.wmtr, b.delivery ? pmrIso(b.delivery) : null)) continue; // relieved SRF: not scored on any metric
     const inDraft = /^draft\b/.test(st);              // sent back to Draft: only its logged span counts
-    const closedSt = /^(completed|ready to invoice|invoiced)$/.test(st);
+    const closedSt = PMR_POD_DONE_RE.test(st);
+    // Last day an update is due: the day before it reached POD Received, or its
+    // Delivery Date if that's later (the delivery day itself stays due, as before).
+    // Delivery Date alone when the Workflow Logs don't show POD Received. Still
+    // open — Delivered - Pending POD included — means it's still due (2.9.70).
+    const podEve = closedSt && b.podDone ? pmrAddDays(b.podDone, -1) : null;
+    const stop = podEve ? (b.delivery && pmrDayDiff(podEve, b.delivery) > 0 ? b.delivery : podEve)
+      : (closedSt || inDraft) ? b.delivery : null;
     let leftDraft = inDraft ? null : b.leftDraft;
     if (leftDraft) {                                   // first update is due the next business day
       let d = pmrAddDays(leftDraft, 1);
@@ -413,15 +427,15 @@ function pmrDailyUpdateCheck(grid, startIso, endIso) {
       leftDraft = d;
     }
     if (leftDraft && pmrDayDiff(leftDraft, logStart) > 0) leftDraft = logStart;        // before ATLAS logged updates
-    if (leftDraft && b.delivery && pmrDayDiff(b.delivery, leftDraft) > 0) leftDraft = null; // delivered before then
-    if (!b.dates.length && (!leftDraft || (closedSt && !b.delivery))) continue;   // nothing to count from / to
+    if (leftDraft && stop && pmrDayDiff(stop, leftDraft) > 0) leftDraft = null; // done before then
+    if (!b.dates.length && (!leftDraft || (closedSt && !stop))) continue;   // nothing to count from / to
     // Updates are due every business day from the business day after the request
-    // left Draft (or its first entry, if that's earlier) until delivery. A request that has
+    // left Draft (or its first entry, if that's earlier) until POD Received. A request that has
     // left Draft but never been updated is flagged too.
     let first = b.dates.length ? b.dates[0] : leftDraft;
     if (leftDraft && pmrDayDiff(leftDraft, first) > 0) first = leftDraft;
     let last;
-    if (b.delivery) last = b.delivery;
+    if (stop) last = stop;
     else if (inDraft || closedSt) last = b.dates.length ? b.dates[b.dates.length - 1] : first;
     else last = yesterday;                         // still open: every past business day counts (today isn't missed yet)
     if (pmrDayDiff(first, last) < 0) continue;     // nothing due yet
